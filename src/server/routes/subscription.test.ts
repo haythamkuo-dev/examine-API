@@ -91,9 +91,9 @@ describe('subscription API routes', () => {
     const form = body.form as Record<string, unknown>;
     const commonValues = form.commonValues as Record<string, unknown>;
 
-    expect(body.channel).toBe('default');
+    expect(body.channel).toBe('southafrica_cards');
     expect(body.availableChannels).toEqual([
-      'default',
+      'southafrica_cards',
       'rabbitLinePay',
       'touchAndGo',
       'internationalCreditCard',

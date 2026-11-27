@@ -26,7 +26,7 @@ beforeEach(async () => {
 describe('validateSubscriptionForm', () => {
   test('accepts valid subscription defaults for the selected channel', async () => {
     const presets = await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId });
-    const defaults = toSubscriptionDefaultsResponse('default', env, 'local', presets);
+    const defaults = toSubscriptionDefaultsResponse('southafrica_cards', env, 'local', presets);
 
     const error = validateSubscriptionForm(defaults.form, defaults.commonSchema, defaults.channelSchema);
 
@@ -35,7 +35,7 @@ describe('validateSubscriptionForm', () => {
 
   test('accepts a missing merchant reference because it is generated per operation', async () => {
     const presets = await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId });
-    const defaults = toSubscriptionDefaultsResponse('default', env, 'local', presets);
+    const defaults = toSubscriptionDefaultsResponse('southafrica_cards', env, 'local', presets);
 
     const error = validateSubscriptionForm(defaults.form, defaults.commonSchema, defaults.channelSchema);
 
@@ -44,7 +44,7 @@ describe('validateSubscriptionForm', () => {
 
   test('accepts non-empty draft subs_plan_id values without enforcing a prefix format', async () => {
     const presets = await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId });
-    const defaults = toSubscriptionDefaultsResponse('default', env, 'local', presets);
+    const defaults = toSubscriptionDefaultsResponse('southafrica_cards', env, 'local', presets);
 
     defaults.form.channelValues.subs_plan_id = 'mk_general_01ksse4ja1th.ksqLSyDPzAQbdZu_DOAvvfPlZythxXGj';
     const error = validateSubscriptionForm(defaults.form, defaults.commonSchema, defaults.channelSchema);

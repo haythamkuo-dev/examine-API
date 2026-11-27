@@ -29,7 +29,7 @@ import {
   updateModalField,
 } from './testUtils';
 
-const channel = 'default';
+const channel = 'southafrica_cards';
 
 const commonSchema: SubscriptionFieldMap = {
   merchantRef: {
@@ -236,7 +236,7 @@ describe('SubscriptionPage', () => {
   test('translates subscription channel labels without changing channel values', async () => {
     setRouteHandlers({
       'GET /api/subscription/defaults': async () =>
-        jsonResponse(createDefaultsResponse('default')),
+        jsonResponse(createDefaultsResponse('southafrica_cards')),
     });
 
     const view = renderSubscriptionPage();
@@ -246,7 +246,7 @@ describe('SubscriptionPage', () => {
     await openRequestBuilderChannel(view);
     const channelCombobox = view.getByRole('combobox', { name: 'Channel' });
     fireEvent.input(channelCombobox, { target: { value: '' } });
-    expect(view.getByRole('option', { name: '南非卡' })).toHaveValue('default');
+    expect(view.getByRole('option', { name: '南非卡' })).toHaveValue('southafrica_cards');
     await closeModal(view);
     expect(getSubscriptionChannelLabel('unknown_channel')).toBe('unknown_channel');
   });
@@ -510,7 +510,7 @@ describe('SubscriptionPage', () => {
       'GET /api/subscription/defaults': async () =>
         jsonResponse(
           createDefaultsResponse({
-            availableChannels: ['default', 'rabbitLinePay'],
+            availableChannels: ['southafrica_cards', 'rabbitLinePay'],
           }),
         ),
       'POST /api/subscription/preview': async () =>
@@ -530,7 +530,7 @@ describe('SubscriptionPage', () => {
       'GET /api/subscription/defaults?channel=rabbitLinePay': async () =>
         jsonResponse(
           createDefaultsResponse({
-            availableChannels: ['default', 'rabbitLinePay'],
+            availableChannels: ['southafrica_cards', 'rabbitLinePay'],
             channel: 'rabbitLinePay',
             resolvedPlanId: 'plan-rabbit-linepay',
             form: createForm({
@@ -573,14 +573,14 @@ describe('SubscriptionPage', () => {
       'GET /api/subscription/defaults': async () =>
         jsonResponse(
           createDefaultsResponse({
-            availableChannels: ['default', 'rabbitLinePay'],
+            availableChannels: ['southafrica_cards', 'rabbitLinePay'],
           }),
         ),
       'GET /api/subscription/defaults?channel=rabbitLinePay': async () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
         return jsonResponse(
           createDefaultsResponse({
-            availableChannels: ['default', 'rabbitLinePay'],
+            availableChannels: ['southafrica_cards', 'rabbitLinePay'],
             channel: 'rabbitLinePay',
             resolvedPlanId: 'plan-rabbit-linepay',
             form: createForm({
@@ -659,7 +659,7 @@ describe('SubscriptionPage', () => {
       'GET /api/subscription/defaults': async () =>
         jsonResponse(
           createDefaultsResponse({
-            availableChannels: ['default', 'rabbitLinePay'],
+            availableChannels: ['southafrica_cards', 'rabbitLinePay'],
           }),
         ),
       'GET /api/subscription/defaults?channel=rabbitLinePay': async () =>

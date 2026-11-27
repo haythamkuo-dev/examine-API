@@ -29,14 +29,18 @@ const createChannelManifestEntry = <Channel extends string>(
   metadata: Pick<
     BackendChannelManifestEntry<Channel>,
     'tokenKey' | 'default' | 'deferred' | 'planEnvSuffix'
-  >,
-): BackendChannelManifestEntry<Channel> => ({
-  feature,
-  channel,
-  presetFile: `${channel}.json`,
-  auditTarget: `preset_channels:${feature}:${channel}`,
-  ...metadata,
-});
+  > & Partial<Pick<BackendChannelManifestEntry<Channel>, 'presetFile'>>,
+): BackendChannelManifestEntry<Channel> => {
+  const { presetFile, ...channelMetadata } = metadata;
+
+  return {
+    feature,
+    channel,
+    presetFile: presetFile ?? `${channel}.json`,
+    auditTarget: `preset_channels:${feature}:${channel}`,
+    ...channelMetadata,
+  };
+};
 
 /**
  * Resolves the single default channel declared by a backend feature manifest.
@@ -153,7 +157,12 @@ export const PAYOUT_CHANNEL_MANIFEST = [
 ] as const;
 
 export const SUBSCRIPTION_CHANNEL_MANIFEST = [
-  createChannelManifestEntry('subscription', 'default', { default: true, planEnvSuffix: '' }),
+  createChannelManifestEntry('subscription', 'southafrica_cards', {
+    default: true,
+    planEnvSuffix: '',
+    // Keep the existing preset file so saved settings survive the channel ID change.
+    presetFile: 'default.json',
+  }),
   createChannelManifestEntry('subscription', 'rabbitLinePay', { planEnvSuffix: '_LINEPAY' }),
   createChannelManifestEntry('subscription', 'touchAndGo', { planEnvSuffix: '_TNG' }),
   createChannelManifestEntry('subscription', 'internationalCreditCard', {

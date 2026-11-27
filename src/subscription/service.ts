@@ -35,14 +35,23 @@ export type SubscriptionServiceDeps = {
 const defaultSubscriptionChannel = getDefaultChannel(SUBSCRIPTION_CHANNEL_MANIFEST);
 
 /**
- * Resolves the requested subscription channel from the query string.
+ * Resolves a subscription channel from the query string or a submitted form value.
  *
  * @param url Request URL carrying the optional `channel` search param.
- * @returns A valid subscription channel, defaulting to the manifest default.
+ * @param requestedChannel Optional raw channel value from a submitted form.
+ * @returns A canonical subscription channel, defaulting to the manifest default.
+ * @throws {TypeError} If the subscription manifest does not define exactly one default channel.
  */
-export const getRequestedSubscriptionChannel = (url: URL): SubscriptionChannel => {
-  const channel = (url.searchParams.get('channel') || defaultSubscriptionChannel) as SubscriptionChannel;
-  return SUBSCRIPTION_CHANNELS.includes(channel) ? channel : defaultSubscriptionChannel;
+export const getRequestedSubscriptionChannel = (
+  url: URL,
+  requestedChannel: string | null = url.searchParams.get('channel'),
+): SubscriptionChannel => {
+  const channel = requestedChannel || defaultSubscriptionChannel;
+  if (channel === 'default') {
+    return defaultSubscriptionChannel;
+  }
+
+  return SUBSCRIPTION_CHANNELS.find((knownChannel) => knownChannel === channel) || defaultSubscriptionChannel;
 };
 
 /**
@@ -77,7 +86,7 @@ export const createSubscriptionService = (deps: SubscriptionServiceDeps) => {
     hydrateValues: (channel, values, presets, target) =>
       mergePresetFormValues(
         toDefaultsResponse(channel, presets, target).form as SubscriptionRequestValues,
-        values,
+        { ...values, channel },
       ),
     updatePreset: async (channel, values, expected) =>
       (await deps.storage.save({ channel, values, expected })).presets,

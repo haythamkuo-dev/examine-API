@@ -69,10 +69,10 @@ export const handleSubscriptionRoute = async ({
     merchantRefPath: '/api/subscription/merchant-ref',
     createService: () => createSubscriptionService(deps),
     resolveChannel: getRequestedSubscriptionChannel,
-    resolveChannelFromValues: (values) => values.channel,
+    resolveChannelFromValues: (values) => getRequestedSubscriptionChannel(url, values.channel),
     getDefaults: (service, channel, targetEnvironment) => service.getDefaultsForTarget(channel, targetEnvironment),
     prepareOperation: async (service, channel, values, targetEnvironment) => {
-      const operation = await service.prepareOperation(channel, values, targetEnvironment);
+      const operation = await service.prepareOperation(channel, { ...values, channel }, targetEnvironment);
       return {
         operation,
         values: operation.values,

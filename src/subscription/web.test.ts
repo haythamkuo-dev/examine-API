@@ -75,18 +75,18 @@ describe('subscription web helpers', () => {
 
   test('creates seed subscription presets for all configured channels without editable plan ids', async () => {
     const result = await createSeedSubscriptionPresets({ dirPath: presetDirPath, env, makeId });
-    const defaultIntervalCount = result.channels.default.schema.interval_count;
+    const southAfricaCardsIntervalCount = result.channels.southafrica_cards.schema.interval_count;
     const rabbitLinePayIntervalCount = result.channels.rabbitLinePay.schema.interval_count;
     const touchAndGoIntervalCount = result.channels.touchAndGo.schema.interval_count;
     const internationalCreditCardIntervalCount = result.channels.internationalCreditCard.schema.interval_count;
 
     expect(result.common.values).not.toHaveProperty('merchantRef');
-    expect(defaultIntervalCount?.kind).toBe('number');
+    expect(southAfricaCardsIntervalCount?.kind).toBe('number');
     expect(rabbitLinePayIntervalCount?.kind).toBe('number');
     expect(touchAndGoIntervalCount?.kind).toBe('number');
     expect(internationalCreditCardIntervalCount?.kind).toBe('number');
-    expect(result.channels.default.values.subs_plan_id).toBeUndefined();
-    expect(result.channels.default.values.payment_instrument).toEqual({
+    expect(result.channels.southafrica_cards.values.subs_plan_id).toBeUndefined();
+    expect(result.channels.southafrica_cards.values.payment_instrument).toEqual({
       os_type: 'WEB',
       terminal_type: 'WEB',
     });
@@ -94,7 +94,7 @@ describe('subscription web helpers', () => {
 
   test('builds masked subscription preview response', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -117,7 +117,7 @@ describe('subscription web helpers', () => {
 
   test('builds subscription request from form values', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -152,7 +152,7 @@ describe('subscription web helpers', () => {
 
   test('uses a draft plan id override from the editable subscription form', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -172,7 +172,7 @@ describe('subscription web helpers', () => {
 
   test('builds channel-specific subscription requests for local and product envs', async () => {
     const channels = [
-      ['default', 'PLAN-DEFAULT-001', 'PLAN-PROD-001'],
+      ['southafrica_cards', 'PLAN-DEFAULT-001', 'PLAN-PROD-001'],
       ['rabbitLinePay', 'PLAN-LINEPAY-001', 'PLAN-PROD-LINEPAY-001'],
       ['touchAndGo', 'PLAN-TNG-001', 'PLAN-PROD-TNG-001'],
       ['internationalCreditCard', 'PLAN-INTERNATIONAL-CARD-001', 'PLAN-PROD-INTERNATIONAL-CARD-001'],
@@ -232,7 +232,7 @@ describe('subscription web helpers', () => {
 
   test('preview generates a fresh merchant reference even when the form already has one', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -252,7 +252,7 @@ describe('subscription web helpers', () => {
 
   test('creates a unique merchant reference when form value is blank', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -271,7 +271,7 @@ describe('subscription web helpers', () => {
 
   test('uses a manually provided subscription api key when present', async () => {
     const defaults = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -287,7 +287,7 @@ describe('subscription web helpers', () => {
 
   test('updates and writes subscription preset file by channel', async () => {
     const values = toSubscriptionDefaultsResponse(
-      'default',
+      'southafrica_cards',
       env,
       'local',
       await loadSubscriptionPresets({ dirPath: presetDirPath, env, makeId }),
@@ -300,7 +300,7 @@ describe('subscription web helpers', () => {
 
     const presets = await updateSubscriptionPreset({
       dirPath: presetDirPath,
-      channel: 'default',
+      channel: 'southafrica_cards',
       values,
       env,
       makeId,
@@ -315,7 +315,7 @@ describe('subscription web helpers', () => {
     expect(savedChannel).toContain('"product_name": "Updated subscription product"');
     expect(savedChannelPreset.values).not.toHaveProperty('merchant_ref');
     expect(savedChannel).not.toContain('subs_plan_id');
-    expect(presets.channels.default.values.subs_plan_id).toBeUndefined();
+    expect(presets.channels.southafrica_cards.values.subs_plan_id).toBeUndefined();
   });
 
   test('throws when a selected channel has no configured subscription plan', async () => {

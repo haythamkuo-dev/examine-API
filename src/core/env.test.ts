@@ -21,13 +21,13 @@ const expectManifestParity = <Channel extends string>(
   expect(new Set(channels).size).toBe(channels.length);
 
   for (const entry of manifest) {
-    expect(entry.presetFile).toBe(`${entry.channel}.json`);
+    expect(entry.presetFile.length).toBeGreaterThan(0);
     expect(entry.auditTarget).toBe(`preset_channels:${feature}:${entry.channel}`);
   }
 };
 
 describe('backend channel manifests', () => {
-  test('derive channel ids, preset filenames, and audit targets from one manifest', () => {
+  test('provide channel ids, preset paths, and audit targets from one manifest', () => {
     expectManifestParity(DEPOSIT_CHANNEL_MANIFEST, DEPOSIT_CHANNELS, 'deposit');
     expectManifestParity(PAYOUT_CHANNEL_MANIFEST, PAYOUT_CHANNELS, 'payout');
     expectManifestParity(SUBSCRIPTION_CHANNEL_MANIFEST, SUBSCRIPTION_CHANNELS, 'subscription');

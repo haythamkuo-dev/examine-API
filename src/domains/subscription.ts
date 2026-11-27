@@ -1,5 +1,7 @@
 import {
+  getDefaultChannel,
   resolveSubscriptionPlan,
+  SUBSCRIPTION_CHANNEL_MANIFEST,
   type CliEnv,
   type SubscriptionChannel,
   joinUrl,
@@ -59,6 +61,7 @@ type LegacySubscriptionOverrides = {
 };
 
 const subscriptionSignFields = ['merchant_no', 'merchant_ref', 'order_id', 'status'];
+const defaultSubscriptionChannel = getDefaultChannel(SUBSCRIPTION_CHANNEL_MANIFEST);
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -89,7 +92,7 @@ const createLegacySubscriptionOverrides = (
     returnUrl: env.callbackUrlSubscription || '',
   },
   channelValues: {
-    subs_plan_id: overrides.planId || resolveSubscriptionPlan(env, 'default'),
+    subs_plan_id: overrides.planId || resolveSubscriptionPlan(env, defaultSubscriptionChannel),
     amount: {
       amount: '111.00',
       currency_code: 'USD',
@@ -156,7 +159,7 @@ export function createSubscriptionPayload(
   const [channel, overrides, planIdOverride] =
     typeof arg1 === 'function'
       ? ([
-          'default',
+          defaultSubscriptionChannel,
           createLegacySubscriptionOverrides(env, arg1, (arg2 as LegacySubscriptionOverrides) || {}),
           (arg2 as LegacySubscriptionOverrides | undefined)?.planId,
         ] as const)
@@ -205,7 +208,7 @@ export function createSubscriptionRequest(
   const [channel, payload, apiKeyOverride] =
     typeof arg1 === 'function'
       ? ([
-          'default',
+          defaultSubscriptionChannel,
           createSubscriptionPayload(env, arg1, (arg2 as LegacySubscriptionOverrides) || {}),
           undefined,
         ] as const)
