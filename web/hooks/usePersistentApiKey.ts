@@ -23,13 +23,6 @@ export function usePersistentApiKey(fallbackValue: string) {
   const [apiKey, setApiKey] = useState<string>(() => readStoredApiKey() || fallbackValue);
 
   useEffect(() => {
-    const storedApiKey = readStoredApiKey();
-    if (storedApiKey) {
-      setApiKey(storedApiKey);
-    }
-  }, [fallbackValue]);
-
-  useEffect(() => {
     if (typeof window === 'undefined') {
       return;
     }

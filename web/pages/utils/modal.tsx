@@ -24,6 +24,10 @@ type ModalOptions = {
   dismissible?: boolean;
 };
 
+type ModalProviderProps = PropsWithChildren<{
+  disabled?: boolean;
+}>;
+
 type ModalContextValue = {
   openModal: (options: ModalOptions) => void;
   closeModal: () => void;
@@ -81,18 +85,27 @@ const getFocusableElements = (root: HTMLElement | null): HTMLElement[] => {
 /**
  * Provides modal state and a portal rendering surface for the current UI scope.
  *
- * @param props Standard React children rendered inside the modal provider.
+ * @param props Standard React children and an optional disabled state that closes the active modal.
  * @returns Context provider that enables modal opening and closing within its scope.
+ * @throws {Error} If a descendant calls `useModal` outside a modal provider.
  */
-export function ModalProvider({ children }: PropsWithChildren) {
+export function ModalProvider({ children, disabled = false }: ModalProviderProps) {
   const [modalOptions, setModalOptions] = useState<ModalOptions | null>(null);
   const [isClosing, setIsClosing] = useState(false);
   const [portalRoot, setPortalRoot] = useState<HTMLDivElement | null>(null);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
   const lastActiveElementRef = useRef<HTMLElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
+
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && modalOptions && !isClosing) {
+      setIsClosing(true);
+    }
+  }
 
   useLayoutEffect(() => {
     if (typeof document === 'undefined') {
@@ -156,10 +169,23 @@ export function ModalProvider({ children }: PropsWithChildren) {
   }, [clearCloseTimer, finishClose]);
 
   const openModal = useCallback((options: ModalOptions) => {
+    if (disabled) {
+      return;
+    }
+
     clearCloseTimer();
     setIsClosing(false);
     setModalOptions(options);
-  }, [clearCloseTimer]);
+  }, [clearCloseTimer, disabled]);
+
+  useEffect(() => {
+    if (!isClosing || closeTimerRef.current !== null) {
+      return;
+    }
+
+    closeTimerRef.current = setTimeout(finishClose, modalExitDurationMs);
+    return clearCloseTimer;
+  }, [clearCloseTimer, finishClose, isClosing]);
 
   useEffect(
     () => () => {

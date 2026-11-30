@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ActionButton, PageCard, SectionHeading } from './pageChrome';
 import { FaChevronDown } from 'react-icons/fa';
-import { useModal } from './utils/modal';
+import { ModalProvider, useModal } from './utils/modal';
 import type { ChannelSearchMetadata, ChannelSearchRelation } from './helper/channelSearchMetadata';
 
 const fieldsetClassName =
@@ -217,15 +217,12 @@ function ChannelPickerDialog({
       ),
     [channels, channelSearchMetadata],
   );
-
-  useEffect(() => {
-    if (activeQuickFilter && !availableQuickFilters.some(({ id }) => id === activeQuickFilter)) {
-      setActiveQuickFilter(null);
-    }
-  }, [activeQuickFilter, availableQuickFilters]);
+  const effectiveQuickFilter = availableQuickFilters.some(({ id }) => id === activeQuickFilter)
+    ? activeQuickFilter
+    : null;
 
   const filteredChannels = useMemo(() => {
-    if (!normalizedSearch && !activeQuickFilter) {
+    if (!normalizedSearch && !effectiveQuickFilter) {
       return channels;
     }
 
@@ -234,8 +231,8 @@ function ChannelPickerDialog({
       const channelMetadata = channelSearchMetadata?.[channel];
       const channelTerms = [channel, channelLabel(channel), ...(channelMetadata?.aliases ?? [])];
       const relations = channelMetadata?.relations ?? [];
-      const matchingRelations = activeQuickFilter
-        ? relations.filter((relation) => matchesQuickFilter(relation, activeQuickFilter))
+      const matchingRelations = effectiveQuickFilter
+        ? relations.filter((relation) => matchesQuickFilter(relation, effectiveQuickFilter))
         : relations;
       const searchCandidates = relations.length > 0
         ? matchingRelations.map((relation) => {
@@ -259,7 +256,7 @@ function ChannelPickerDialog({
           })
         : [normalizeChannelSearchText(channelTerms.join(' '))];
 
-      if (activeQuickFilter && matchingRelations.length === 0) {
+      if (effectiveQuickFilter && matchingRelations.length === 0) {
         return false;
       }
 
@@ -267,7 +264,7 @@ function ChannelPickerDialog({
         searchTerms.every((term) => candidate.includes(term)),
       );
     });
-  }, [activeQuickFilter, channels, channelLabel, channelSearchMetadata, normalizedSearch]);
+  }, [channels, channelLabel, channelSearchMetadata, effectiveQuickFilter, normalizedSearch]);
   const productLabel = channels.length === 1 ? 'product' : 'products';
   const activeIndex = filteredChannels.length > 0 ? Math.min(highlightedIndex, filteredChannels.length - 1) : -1;
 
@@ -337,7 +334,7 @@ function ChannelPickerDialog({
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick channel filters">
           <span className="mr-1 text-xs font-medium text-[color:var(--color-text-muted)]">Filter by</span>
           {availableQuickFilters.map(({ id, label }) => {
-            const isActive = activeQuickFilter === id;
+            const isActive = effectiveQuickFilter === id;
 
             return (
               <button
@@ -437,7 +434,7 @@ function ProductChannelSelector(props: {
     channelSearchMetadata,
     disabled,
   } = props;
-  const { openModal, closeModal, isOpen } = useModal();
+  const { openModal, isOpen } = useModal();
 
   const openSelector = useCallback(() => {
     if (disabled) {
@@ -467,12 +464,6 @@ function ProductChannelSelector(props: {
     openModal,
     selectedChannel,
   ]);
-
-  useEffect(() => {
-    if (disabled && isOpen) {
-      closeModal();
-    }
-  }, [closeModal, disabled, isOpen]);
 
   useEffect(() => {
     const handleGlobalShortcut = (event: KeyboardEvent) => {
@@ -870,7 +861,7 @@ export function RequestBuilderCard(props: {
     Object.keys(commonFieldGroups.additional).length > 0 ||
     Object.keys(channelFieldGroups.additional).length > 0;
 
-  return (
+  const requestBuilderContent = (
     <PageCard className="p-6">
       <SectionHeading title="Request builder" detail={loadingLabel} />
 
@@ -1003,5 +994,9 @@ export function RequestBuilderCard(props: {
 
       {footer ? <div className="mt-4">{footer}</div> : null}
     </PageCard>
+  );
+
+  return (
+    <ModalProvider disabled={disabled}>{requestBuilderContent}</ModalProvider>
   );
 }

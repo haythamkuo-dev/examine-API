@@ -226,10 +226,6 @@ export function usePayoutOperator(mode: OperatorEnvironmentMode) {
     void loadDefaults(form?.channel);
   }, [mode]);
 
-  useEffect(() => {
-    apiKeyRef.current = apiKey;
-  }, [apiKey]);
-
   const updateCommonValue = (key: string, value: string) => {
     updateForm((current) => ({
         ...current,

@@ -161,6 +161,14 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'duitnow_qr', 'DuitNow QR'),
     },
     {
+      channels: ['cashapp_usd'],
+      relation: approvedRelation('futurepay', 'Futurepay', 'cash_app', 'Cash App'),
+    },
+    {
+      channels: ['gcash_usd'],
+      relation: approvedRelation('futurepay', 'Futurepay', 'gcash', 'Gcash'),
+    },
+    {
       channels: ['th_rabbit_linepay_usd2', 'th_rabbit_linepay', 'th_rabbit_linepay_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'rabbit_line_pay', 'Rabbit LINE Pay'),
     },
