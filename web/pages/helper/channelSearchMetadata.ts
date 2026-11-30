@@ -39,6 +39,7 @@ export type PaymentProductId =
   | 'tmn'
   | 'skrill'
   | 'cash'
+  | 'gcash'
   | 'bank_transfer'
   | 'mobile_money'
   | 'south_africa_cards'
@@ -274,6 +275,10 @@ export const depositChannelSearchMetadata = createChannelSearchRegistry([
   {
     channels: ['duitnowqr_usd'],
     relation: createRelation('futurepay', 'Futurepay', 'duitnow_qr', 'DuitNow QR'),
+  },
+  {
+    channels: ['cashapp_usd'],
+    relation: createRelation('futurepay', 'Futurepay', 'gcash', 'Gcash'),
   },
   {
     channels: ['th_rabbit_linepay_usd2', 'th_rabbit_linepay', 'th_rabbit_linepay_usd'],

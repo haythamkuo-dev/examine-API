@@ -552,6 +552,14 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
+  cashapp_usd: {
+    product_no: 'DEP-FUTUREPAY_COLLECT-CASHAPP-USD',
+    amount: { amount: '10.00', currency_code: 'USD' },
+    return_url: env.callbackUrlDeposit,
+    payment_order: {
+      collect: {},
+    },
+  },
   'JCB-USD': { product_no: 'DEP-FUTUREPAY_COLLECT-GENERALJCBCOLLECT-USD', amount: { amount: '99.99', currency_code: 'USD' }, return_url: env.callbackUrlDeposit },
   'JCB-JPY': { product_no: 'DEP-FUTUREPAY_COLLECT-GENERALJCBCOLLECT-JPY', amount: { amount: '1000', currency_code: 'JPY' }, return_url: env.callbackUrlDeposit },
   'PAYPAY-JPY': { product_no: 'DEP-FUTUREPAY_COLLECT-PAYPAY-JPY', amount: { amount: '1000', currency_code: 'JPY' }, return_url: env.callbackUrlDeposit, payment_order: { collect: {} } },

@@ -91,6 +91,7 @@ export const DEPOSIT_CHANNEL_MANIFEST = [
   createChannelManifestEntry('deposit', 'pix_brl', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'id_dana_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'duitnowqr_usd', { tokenKey: MerchantTokenKey.Normal }),
+  createChannelManifestEntry('deposit', 'cashapp_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'JCB-USD', { tokenKey: MerchantTokenKey.Normal, deferred: true }),
   createChannelManifestEntry('deposit', 'JCB-JPY', { tokenKey: MerchantTokenKey.Normal, deferred: true }),
   createChannelManifestEntry('deposit', 'PAYPAY-JPY', { tokenKey: MerchantTokenKey.Normal }),

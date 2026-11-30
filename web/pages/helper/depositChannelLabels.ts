@@ -31,6 +31,7 @@ export const DEPOSIT_CHANNEL_LABELS: Partial<Record<DepositChannel, string>> = {
   pix_brl: '巴西pix支付',
   id_dana_usd: 'DANA-Single-USD',
   duitnowqr_usd: 'DUITNOW-Collect-USD',
+  cashapp_usd: 'Gcash-USD',
   'JCB-USD': 'collect_USD 指定通道',
   'JCB-JPY': 'collect_JPY 指定通道',
   'PAYPAY-JPY': 'PAYPAY-JPY',
