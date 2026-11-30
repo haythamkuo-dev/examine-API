@@ -34,6 +34,32 @@ export type SubscriptionServiceDeps = {
 
 const defaultSubscriptionChannel = getDefaultChannel(SUBSCRIPTION_CHANNEL_MANIFEST);
 
+const resolveKnownSubscriptionChannel = (
+  requestedChannel: string,
+): SubscriptionChannel | undefined => {
+  if (requestedChannel === 'default') {
+    return defaultSubscriptionChannel;
+  }
+
+  return SUBSCRIPTION_CHANNELS.find((knownChannel) => knownChannel === requestedChannel);
+};
+
+/**
+ * Resolves the channel submitted with a subscription form.
+ *
+ * @param requestedChannel Unvalidated channel value from the submitted form.
+ * @returns The canonical channel, or `undefined` when missing or unsupported. The legacy `default` value resolves to the manifest default.
+ */
+export const getSubmittedSubscriptionChannel = (
+  requestedChannel: unknown,
+): SubscriptionChannel | undefined => {
+  if (typeof requestedChannel !== 'string' || !requestedChannel) {
+    return undefined;
+  }
+
+  return resolveKnownSubscriptionChannel(requestedChannel);
+};
+
 /**
  * Resolves a subscription channel from the query string or a submitted form value.
  *
@@ -47,11 +73,7 @@ export const getRequestedSubscriptionChannel = (
   requestedChannel: string | null = url.searchParams.get('channel'),
 ): SubscriptionChannel => {
   const channel = requestedChannel || defaultSubscriptionChannel;
-  if (channel === 'default') {
-    return defaultSubscriptionChannel;
-  }
-
-  return SUBSCRIPTION_CHANNELS.find((knownChannel) => knownChannel === channel) || defaultSubscriptionChannel;
+  return resolveKnownSubscriptionChannel(channel) || defaultSubscriptionChannel;
 };
 
 /**

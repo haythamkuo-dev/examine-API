@@ -2,6 +2,7 @@ import type { SubscriptionServiceDeps } from '../../subscription/service';
 import { SubscriptionPlanConfigError } from '../../core/env';
 import {
   createSubscriptionService,
+  getSubmittedSubscriptionChannel,
   getRequestedSubscriptionChannel,
 } from '../../subscription/service';
 import { validateSubscriptionForm } from '../../subscription/validation';
@@ -69,7 +70,22 @@ export const handleSubscriptionRoute = async ({
     merchantRefPath: '/api/subscription/merchant-ref',
     createService: () => createSubscriptionService(deps),
     resolveChannel: getRequestedSubscriptionChannel,
-    resolveChannelFromValues: (values) => getRequestedSubscriptionChannel(url, values.channel),
+    resolveChannelFromValues: (values) => {
+      const channel = getSubmittedSubscriptionChannel(values.channel);
+      if (!channel) {
+        const requestedChannel: unknown = values.channel;
+        throw new AppError({
+          status: 400,
+          code: 'INVALID_SUBSCRIPTION_CHANNEL',
+          message:
+            typeof requestedChannel === 'string' && requestedChannel.trim()
+              ? `Unsupported subscription channel: ${requestedChannel}`
+              : 'Subscription channel is required.',
+        });
+      }
+
+      return channel;
+    },
     getDefaults: (service, channel, targetEnvironment) => service.getDefaultsForTarget(channel, targetEnvironment),
     prepareOperation: async (service, channel, values, targetEnvironment) => {
       const operation = await service.prepareOperation(channel, { ...values, channel }, targetEnvironment);
@@ -90,6 +106,10 @@ export const handleSubscriptionRoute = async ({
         bundle.channelSchema as Parameters<typeof validateSubscriptionForm>[2],
       ),
     onRouteError: (error) => {
+      if (error instanceof AppError) {
+        return error;
+      }
+
       if (error instanceof SubscriptionPlanConfigError) {
         return subscriptionPlanError(error.message);
       }

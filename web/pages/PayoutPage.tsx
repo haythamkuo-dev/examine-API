@@ -10,6 +10,7 @@ import {
 import { ApiKeyEditorTrigger } from './ApiKeyEditorTrigger';
 import { loadingLabels } from './helper/operatorShared';
 import { getPayoutChannelLabel } from './helper/payoutChannelLabels';
+import { payoutChannelSearchMetadata } from './helper/channelSearchMetadata';
 import {
   RequestBuilderCard,
 } from './requestBuilder';
@@ -86,6 +87,7 @@ export function PayoutPage() {
             selectedChannel={form.channel}
             onChannelChange={onChannelChange}
             channelLabel={getPayoutChannelLabel}
+            channelSearchMetadata={payoutChannelSearchMetadata}
             channelDetail={(
               <ApiKeyEditorTrigger
                 apiKey={apiKey}

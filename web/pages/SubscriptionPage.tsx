@@ -10,6 +10,7 @@ import {
 import { ApiKeyEditorTrigger, EditableSummaryFieldTrigger } from './ApiKeyEditorTrigger';
 import { loadingLabels } from './helper/operatorShared';
 import { getSubscriptionChannelLabel } from './helper/subscriptionChannelLabels';
+import { subscriptionChannelSearchMetadata } from './helper/channelSearchMetadata';
 import { RequestBuilderCard } from './requestBuilder';
 export { normalizeCreateResult } from '../hooks/useSubscriptionOperator';
 import { useSubscriptionOperator } from '../hooks/useSubscriptionOperator';
@@ -87,6 +88,7 @@ export function SubscriptionPage() {
             selectedChannel={form.channel}
             onChannelChange={onChannelChange}
             channelLabel={getSubscriptionChannelLabel}
+            channelSearchMetadata={subscriptionChannelSearchMetadata}
             channelDetail={(
               <ApiKeyEditorTrigger
                 apiKey={apiKey}

@@ -649,7 +649,7 @@ export function ResultPanel(props: {
  * @param props Checkout URL to expose as an external action.
  * @returns A checkout link card, or `null` when no URL is available.
  */
-export function CheckoutUrlPanel({ url }: { url?: string }) {
+export function CheckoutUrlPanel({ url }: { url?: string | null }) {
   if (!url) return null;
 
   return (

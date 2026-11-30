@@ -4,6 +4,7 @@ import '../../tests/web-setup';
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { fireEvent, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
+import { SUBSCRIPTION_CHANNELS } from '../../src/core/env';
 import { targetEnvironmentHeaderName } from '../../src/core/targetEnvironment';
 import type {
   SubscriptionDefaultsResponse,
@@ -14,6 +15,7 @@ import type {
   SubscriptionRequestValues,
 } from '../../src/subscription/web';
 import { normalizeCreateResult, SubscriptionPage } from './SubscriptionPage';
+import { subscriptionChannelSearchMetadata } from './helper/channelSearchMetadata';
 import { getSubscriptionChannelLabel } from './helper/subscriptionChannelLabels';
 import {
   createFetchHarness,
@@ -171,6 +173,43 @@ describe('normalizeCreateResult', () => {
 });
 
 describe('SubscriptionPage', () => {
+  test('searches Subscription products using only the Subscription channel manifest', async () => {
+    const selectedChannel = 'internationalCreditCard';
+    setRouteHandlers({
+      'GET /api/subscription/defaults': async () =>
+        jsonResponse(
+          createDefaultsResponse({
+            availableChannels: [...SUBSCRIPTION_CHANNELS],
+            channel: selectedChannel,
+            form: createForm({ channel: selectedChannel }),
+          }),
+        ),
+    });
+
+    const view = renderSubscriptionPage();
+    await view.findByRole('heading', { name: 'Subscription' });
+    await view.findByText('Request builder');
+    await openRequestBuilderChannel(view);
+
+    const search = view.getByRole('combobox', { name: 'Channel' });
+    const intercardFilter = view.getByRole('button', { name: 'Filter by Intercard' });
+    fireEvent.click(intercardFilter);
+    expect(intercardFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      view.getByRole('option', { name: getSubscriptionChannelLabel(selectedChannel) }),
+    ).toHaveValue(selectedChannel);
+
+    fireEvent.input(search, { target: { value: 'Futurepay Intercard' } });
+
+    expect(
+      view.getByRole('option', { name: getSubscriptionChannelLabel(selectedChannel) }),
+    ).toHaveValue(selectedChannel);
+    expect(view.queryByRole('option', { name: getSubscriptionChannelLabel('southafrica_cards') })).toBeNull();
+    expect(Object.keys(subscriptionChannelSearchMetadata).sort()).toEqual(
+      [...SUBSCRIPTION_CHANNELS].sort(),
+    );
+  });
+
   test('does not restore persisted form values on initial load', async () => {
     setRouteHandlers({
       'GET /api/subscription/defaults': async () => jsonResponse(createDefaultsResponse()),

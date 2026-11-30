@@ -17,6 +17,7 @@ import type {
   DepositRequestValues,
 } from '../../src/deposit/web';
 import { DepositPage } from './DepositPage';
+import { depositChannelSearchMetadata } from './helper/channelSearchMetadata';
 import { getDepositChannelLabel } from './helper/depositChannelLabels';
 import {
   createFetchHarness,
@@ -321,6 +322,41 @@ describe('DepositPage', () => {
     expect(getDepositChannelLabel('WECHAT-6016-USD')).toBe('鴻運-6016-USD');
     expect(getDepositChannelLabel('ALIPAY-6014-USD')).toBe('鴻運-6014-USD');
     expect(getDepositChannelLabel('unknown_channel')).toBe('unknown_channel');
+  });
+
+  test('searches Deposit channels with their own approved metadata and manifest', async () => {
+    const channel = 'ALIPAY-6014-USD';
+    setRouteHandlers({
+      'GET /api/deposit/defaults': async () =>
+        jsonResponse(
+          createDefaultsResponse(channel, {
+            availableChannels: [...DEPOSIT_CHANNELS],
+          }),
+        ),
+    });
+
+    const view = renderDepositPage();
+    await view.findByRole('heading', { name: 'Deposit' });
+    await view.findByText('Request builder');
+    await openRequestBuilderChannel(view);
+
+    const search = view.getByRole('combobox', { name: 'Channel' });
+    fireEvent.input(search, { target: { value: 'HONGYUNPAY' } });
+
+    expect(view.getByRole('option', { name: getDepositChannelLabel(channel) })).toHaveValue(channel);
+    expect(view.queryByRole('option', { name: getDepositChannelLabel('pix_brl') })).toBeNull();
+
+    fireEvent.input(search, { target: { value: '' } });
+    expect(view.getByRole('button', { name: 'Filter by Loki' })).toBeInTheDocument();
+    expect(view.getByRole('button', { name: 'Filter by Intercard' })).toBeInTheDocument();
+    expect(view.getByRole('button', { name: 'Filter by Apple Pay' })).toBeInTheDocument();
+    expect(view.getByRole('button', { name: 'Filter by Google Pay' })).toBeInTheDocument();
+    fireEvent.click(view.getByRole('button', { name: 'Filter by Loki' }));
+    expect(view.getByRole('option', { name: getDepositChannelLabel('loki-intercard-usd') })).toHaveValue(
+      'loki-intercard-usd',
+    );
+    expect(view.queryByRole('option', { name: getDepositChannelLabel('pix_brl') })).toBeNull();
+    expect(Object.keys(depositChannelSearchMetadata).sort()).toEqual([...DEPOSIT_CHANNELS].sort());
   });
 
   test('loads defaults and renders the request builder', async () => {

@@ -10,6 +10,7 @@ import {
 import { ApiKeyEditorTrigger } from './ApiKeyEditorTrigger';
 import { loadingLabels } from './helper/operatorShared';
 import { getDepositChannelLabel } from './helper/depositChannelLabels';
+import { depositChannelSearchMetadata } from './helper/channelSearchMetadata';
 import { RequestBuilderCard } from './requestBuilder';
 import { useDepositOperator } from '../hooks/useDepositOperator';
 
@@ -81,6 +82,7 @@ export function DepositPage() {
             selectedChannel={form.channel}
             onChannelChange={onChannelChange}
             channelLabel={getDepositChannelLabel}
+            channelSearchMetadata={depositChannelSearchMetadata}
             channelDetail={(
               <ApiKeyEditorTrigger
                 apiKey={apiKey}

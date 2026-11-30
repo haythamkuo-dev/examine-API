@@ -16,6 +16,7 @@ import type {
   PayoutRequestValues,
 } from '../../src/payout/web';
 import { normalizeCreateResult, PayoutPage, shouldHidePayoutField } from './PayoutPage';
+import { payoutChannelSearchMetadata } from './helper/channelSearchMetadata';
 import { getPayoutChannelLabel } from './helper/payoutChannelLabels';
 import {
   createFetchHarness,
@@ -264,6 +265,36 @@ describe('normalizeCreateResult', () => {
 });
 
 describe('PayoutPage', () => {
+  test('searches Payout upstream and product names within the Payout manifest', async () => {
+    setRouteHandler(defaultsEndpoint, () =>
+      jsonResponse(
+        createDefaultsResponse(primaryChannel, {
+          availableChannels: [...PAYOUT_CHANNELS],
+        }),
+      ),
+    );
+
+    const view = renderPayoutPage();
+    await view.findByRole('heading', { name: 'Payout' });
+    await view.findByText('Request builder');
+    await openRequestBuilderChannel(view);
+
+    const search = view.getByRole('combobox', { name: 'Channel' });
+    fireEvent.input(search, { target: { value: 'Futurepay' } });
+    expect(view.getByRole('option', { name: getPayoutChannelLabel('co_bank') })).toHaveValue('co_bank');
+    expect(view.getByRole('option', { name: getPayoutChannelLabel('co_wallet') })).toHaveValue('co_wallet');
+    expect(view.getByText('2 of 4 products')).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Bank Transfer' } });
+    expect(view.getByRole('option', { name: getPayoutChannelLabel('co_bank') })).toHaveValue('co_bank');
+    expect(view.queryByRole('option', { name: getPayoutChannelLabel('co_wallet') })).toBeNull();
+
+    fireEvent.input(search, { target: { value: 'Mobile Money' } });
+    expect(view.getByRole('option', { name: getPayoutChannelLabel('co_wallet') })).toHaveValue('co_wallet');
+    expect(view.queryByRole('option', { name: getPayoutChannelLabel('co_bank') })).toBeNull();
+    expect(Object.keys(payoutChannelSearchMetadata).sort()).toEqual([...PAYOUT_CHANNELS].sort());
+  });
+
   test('does not restore persisted form values on initial load', async () => {
     sessionStorage.setItem(
       `examine-api:draft:payout:${primaryChannel}:local`,

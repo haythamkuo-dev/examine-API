@@ -180,6 +180,97 @@ describe('subscription API routes', () => {
     });
   });
 
+  test('POST /api/subscription/preview and create reject unknown channels before any upstream request', async () => {
+    const upstreamFetch = mock(async () =>
+      new Response(JSON.stringify({ ok: true, subscription_id: 'unexpected' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    globalThis.fetch = upstreamFetch as unknown as typeof fetch;
+
+    const paths = ['/api/subscription/preview', '/api/subscription/create'] as const;
+    const statuses: number[] = [];
+    const errorBodies: unknown[] = [];
+
+    for (const path of paths) {
+      const requestBody = { ...createValidBody(), channel: 'unknown_channel' };
+      const response = await context.requestApi(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+      });
+
+      statuses.push(response.status);
+      errorBodies.push(await response.json());
+    }
+
+    expect(statuses).toEqual([400, 400]);
+    expect(errorBodies).toEqual([
+      {
+        response: {
+          status: 400,
+          code: 'INVALID_SUBSCRIPTION_CHANNEL',
+          message: 'Unsupported subscription channel: unknown_channel',
+        },
+      },
+      {
+        response: {
+          status: 400,
+          code: 'INVALID_SUBSCRIPTION_CHANNEL',
+          message: 'Unsupported subscription channel: unknown_channel',
+        },
+      },
+    ]);
+    expect(upstreamFetch).not.toHaveBeenCalled();
+  });
+
+  test('POST /api/subscription/preview and create reject empty, null, or missing channels', async () => {
+    const upstreamFetch = mock(async () =>
+      new Response(JSON.stringify({ ok: true, subscription_id: 'unexpected' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    globalThis.fetch = upstreamFetch as unknown as typeof fetch;
+
+    const missingChannelBody: Record<string, unknown> = { ...createValidBody() };
+    delete missingChannelBody.channel;
+
+    const invalidBodies = [
+      { ...createValidBody(), channel: '' },
+      { ...createValidBody(), channel: null },
+      missingChannelBody,
+    ];
+    const paths = ['/api/subscription/preview', '/api/subscription/create'] as const;
+    const results: Array<{ status: number; body: unknown }> = [];
+
+    for (const requestBody of invalidBodies) {
+      for (const path of paths) {
+        const response = await context.requestApi(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+        });
+
+        results.push({ status: response.status, body: await response.json() });
+      }
+    }
+
+    const expectedResult = {
+      status: 400,
+      body: {
+        response: {
+          status: 400,
+          code: 'INVALID_SUBSCRIPTION_CHANNEL',
+          message: 'Subscription channel is required.',
+        },
+      },
+    };
+    expect(results).toEqual(Array.from({ length: invalidBodies.length * paths.length }, () => expectedResult));
+    expect(upstreamFetch).not.toHaveBeenCalled();
+  });
+
   test('POST /api/subscription/preview returns masked preview payload for valid subscription form', async () => {
     const response = await context.requestApi('/api/subscription/preview', {
       method: 'POST',

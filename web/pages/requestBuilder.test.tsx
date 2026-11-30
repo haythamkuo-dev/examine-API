@@ -11,6 +11,7 @@ import {
   type SharedFieldMap,
 } from './requestBuilder';
 import { ModalProvider } from './utils/modal';
+import type { ChannelSearchMetadata } from './helper/channelSearchMetadata';
 
 const schemaMap: SharedFieldMap = {
   interval_count: {
@@ -319,6 +320,158 @@ describe('RequestBuilderCard', () => {
     expect(view.getByRole('status')).toHaveTextContent('No products match “does-not-exist”.');
 
     fireEvent.click(view.getByRole('button', { name: 'Close modal' }));
+  });
+
+  test('searches metadata with relation-scoped AND terms and preserves channel fallback and selection', () => {
+    const onChannelChange = mock<(channel: string) => void>();
+    const channelSearchMetadata: Readonly<Record<string, ChannelSearchMetadata>> = {
+      'multi-relation-channel': {
+        aliases: [],
+        relations: [
+          {
+            upstreamId: 'futurepay',
+            upstreamDisplayName: 'Futurepay',
+            productLineId: 'loki',
+            productLineDisplayName: 'Loki',
+            paymentProductId: 'google_pay',
+            paymentProductDisplayName: 'Google Pay',
+          },
+          {
+            upstreamId: 'ezpay',
+            upstreamDisplayName: 'EZPAY',
+            paymentProductId: 'intercard',
+            paymentProductDisplayName: 'Intercard',
+          },
+        ],
+      },
+      'loki-applepay-channel': {
+        aliases: [],
+        relations: [
+          {
+            upstreamId: 'futurepay',
+            upstreamDisplayName: 'Futurepay',
+            productLineId: 'loki',
+            productLineDisplayName: 'Loki',
+            paymentProductId: 'apple_pay',
+            paymentProductDisplayName: 'Apple Pay',
+          },
+        ],
+      },
+      'futurepay-general-channel': {
+        aliases: [],
+        relations: [
+          {
+            upstreamId: 'futurepay',
+            upstreamDisplayName: 'Futurepay',
+            paymentProductId: 'cash',
+            paymentProductDisplayName: 'Cash',
+          },
+        ],
+      },
+      'other-upstream-channel': {
+        aliases: [],
+        relations: [
+          {
+            upstreamId: 'ec',
+            upstreamDisplayName: 'EC',
+            paymentProductId: 'imps',
+            paymentProductDisplayName: 'IMPS',
+          },
+        ],
+      },
+    };
+    const view = renderScoped(
+      <RequestBuilderCard
+        channels={[
+          'multi-relation-channel',
+          'loki-applepay-channel',
+          'futurepay-general-channel',
+          'other-upstream-channel',
+          'legacy-channel',
+        ]}
+        selectedChannel="legacy-channel"
+        onChannelChange={onChannelChange}
+        channelLabel={(channel) => (channel === 'legacy-channel' ? 'legacy label' : channel)}
+        channelSearchMetadata={channelSearchMetadata}
+        commonSchema={{}}
+        commonValues={{}}
+        onCommonValueChange={() => undefined}
+        channelSchema={{}}
+        channelValues={{}}
+        onChannelValueChange={() => undefined}
+        loadingLabel="Form ready"
+        disabled={false}
+        actions={[]}
+      />,
+    );
+
+    fireEvent.click(view.getByRole('button', { name: /Open channel selector/ }));
+    const search = view.getByRole('combobox', { name: 'Channel' });
+
+    const lokiFilter = view.getByRole('button', { name: 'Filter by Loki' });
+    expect(lokiFilter).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(lokiFilter);
+    expect(lokiFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+    expect(view.getByRole('option', { name: 'loki-applepay-channel' })).toBeInTheDocument();
+    expect(view.getByText('2 of 5 products')).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Google Pay' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+    expect(view.queryByRole('option', { name: 'loki-applepay-channel' })).toBeNull();
+    expect(view.getByText('1 of 5 products')).toBeInTheDocument();
+
+    const intercardFilter = view.getByRole('button', { name: 'Filter by Intercard' });
+    fireEvent.click(intercardFilter);
+    expect(view.getByRole('status')).toHaveTextContent('No products match “Google Pay”.');
+
+    fireEvent.input(search, { target: { value: '' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+    fireEvent.click(view.getByRole('button', { name: 'Filter by Apple Pay' }));
+    expect(view.getByRole('option', { name: 'loki-applepay-channel' })).toBeInTheDocument();
+    expect(view.queryByRole('option', { name: 'multi-relation-channel' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Filter by Google Pay' }));
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+    expect(view.queryByRole('option', { name: 'loki-applepay-channel' })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Filter by Google Pay' }));
+    expect(view.getByText('5 of 5 products')).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Google Pay Loki' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toHaveValue(
+      'multi-relation-channel',
+    );
+    expect(view.getByText('1 of 5 products')).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Loki Google Pay' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Futurepay Google Pay' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'Futurepay Intercard' } });
+    expect(view.queryByRole('option', { name: 'multi-relation-channel' })).toBeNull();
+    expect(view.getByRole('status')).toHaveTextContent('No products match “Futurepay Intercard”.');
+
+    fireEvent.input(search, { target: { value: 'EZPAY Intercard' } });
+    expect(view.getByRole('option', { name: 'multi-relation-channel' })).toBeInTheDocument();
+    fireEvent.input(search, { target: { value: 'Futurepay 一般' } });
+    expect(view.getByRole('option', { name: 'futurepay-general-channel' })).toHaveValue(
+      'futurepay-general-channel',
+    );
+    expect(view.queryByRole('option', { name: 'multi-relation-channel' })).toBeNull();
+    expect(view.queryByRole('option', { name: 'other-upstream-channel' })).toBeNull();
+
+    fireEvent.input(search, { target: { value: 'legacy label' } });
+    expect(view.getByRole('option', { name: 'legacy label' })).toHaveValue('legacy-channel');
+    expect(view.getByText('1 of 5 products')).toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'unapproved-alias' } });
+    expect(view.getByRole('status')).toHaveTextContent('No products match “unapproved-alias”.');
+
+    fireEvent.input(search, { target: { value: 'EZPAY Intercard' } });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onChannelChange).toHaveBeenCalledWith('multi-relation-channel');
   });
 
   test('renders the shared request builder shell and delegates actions', () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from
 import { ActionButton, PageCard, SectionHeading } from './pageChrome';
 import { FaChevronDown } from 'react-icons/fa';
 import { useModal } from './utils/modal';
+import type { ChannelSearchMetadata, ChannelSearchRelation } from './helper/channelSearchMetadata';
 
 const fieldsetClassName =
   'mb-4 rounded-[22px] border border-[var(--operator-card-soft-border)] bg-[var(--operator-card-soft-bg)] p-4';
@@ -144,6 +145,29 @@ const parseNumericInputValue = (value: string): number | '' => {
 const normalizeChannelSearchText = (value: string): string =>
   value.toLocaleLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+const channelSearchQuickFilters = [
+  { id: 'loki', label: 'Loki' },
+  { id: 'intercard', label: 'Intercard' },
+  { id: 'apple_pay', label: 'Apple Pay' },
+  { id: 'google_pay', label: 'Google Pay' },
+] as const;
+
+type ChannelSearchQuickFilterId = (typeof channelSearchQuickFilters)[number]['id'];
+
+const matchesQuickFilter = (
+  relation: ChannelSearchRelation,
+  filterId: ChannelSearchQuickFilterId,
+): boolean => {
+  switch (filterId) {
+    case 'loki':
+      return relation.productLineId === 'loki';
+    case 'intercard':
+    case 'apple_pay':
+    case 'google_pay':
+      return relation.paymentProductId === filterId;
+  }
+};
+
 const channelShortcut =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
     ? { label: '⌘K', ariaKey: 'Meta+K' }
@@ -165,6 +189,7 @@ type ChannelPickerDialogProps = {
   selectedChannel: string;
   onChannelChange: (channel: string) => void;
   channelLabel: (channel: string) => string;
+  channelSearchMetadata?: Readonly<Record<string, ChannelSearchMetadata>>;
 };
 
 function ChannelPickerDialog({
@@ -172,22 +197,77 @@ function ChannelPickerDialog({
   selectedChannel,
   onChannelChange,
   channelLabel,
+  channelSearchMetadata,
 }: ChannelPickerDialogProps) {
   const selectorId = useId();
   const listboxId = `${selectorId}-products`;
   const [channelSearch, setChannelSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [activeQuickFilter, setActiveQuickFilter] = useState<ChannelSearchQuickFilterId | null>(null);
   const { closeModal } = useModal();
   const normalizedSearch = normalizeChannelSearchText(channelSearch);
+  const availableQuickFilters = useMemo(
+    () =>
+      channelSearchQuickFilters.filter(({ id }) =>
+        channels.some((channel) =>
+          channelSearchMetadata?.[channel]?.relations.some((relation) =>
+            matchesQuickFilter(relation, id),
+          ),
+        ),
+      ),
+    [channels, channelSearchMetadata],
+  );
+
+  useEffect(() => {
+    if (activeQuickFilter && !availableQuickFilters.some(({ id }) => id === activeQuickFilter)) {
+      setActiveQuickFilter(null);
+    }
+  }, [activeQuickFilter, availableQuickFilters]);
+
   const filteredChannels = useMemo(() => {
-    if (!normalizedSearch) {
+    if (!normalizedSearch && !activeQuickFilter) {
       return channels;
     }
 
-    return channels.filter((channel) =>
-      normalizeChannelSearchText(`${channel} ${channelLabel(channel)}`).includes(normalizedSearch),
-    );
-  }, [channels, channelLabel, normalizedSearch]);
+    const searchTerms = normalizedSearch ? normalizedSearch.split(' ') : [];
+    return channels.filter((channel) => {
+      const channelMetadata = channelSearchMetadata?.[channel];
+      const channelTerms = [channel, channelLabel(channel), ...(channelMetadata?.aliases ?? [])];
+      const relations = channelMetadata?.relations ?? [];
+      const matchingRelations = activeQuickFilter
+        ? relations.filter((relation) => matchesQuickFilter(relation, activeQuickFilter))
+        : relations;
+      const searchCandidates = relations.length > 0
+        ? matchingRelations.map((relation) => {
+            const isFuturepayGeneral =
+              relation.upstreamId === 'futurepay' && relation.productLineId !== 'loki';
+
+            return normalizeChannelSearchText(
+              [
+                ...channelTerms,
+                relation.upstreamId,
+                relation.upstreamDisplayName,
+                relation.productLineId,
+                relation.productLineDisplayName,
+                relation.paymentProductId,
+                relation.paymentProductDisplayName,
+                isFuturepayGeneral ? '一般' : undefined,
+              ]
+                .filter((term): term is string => typeof term === 'string')
+                .join(' '),
+            );
+          })
+        : [normalizeChannelSearchText(channelTerms.join(' '))];
+
+      if (activeQuickFilter && matchingRelations.length === 0) {
+        return false;
+      }
+
+      return searchCandidates.some((candidate) =>
+        searchTerms.every((term) => candidate.includes(term)),
+      );
+    });
+  }, [activeQuickFilter, channels, channelLabel, channelSearchMetadata, normalizedSearch]);
   const productLabel = channels.length === 1 ? 'product' : 'products';
   const activeIndex = filteredChannels.length > 0 ? Math.min(highlightedIndex, filteredChannels.length - 1) : -1;
 
@@ -210,7 +290,7 @@ function ChannelPickerDialog({
           aria-activedescendant={activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined}
           role="combobox"
           data-modal-autofocus="true"
-          placeholder="Search products or channel ID"
+          placeholder="Search by channel ID, upstream, or product"
           value={channelSearch}
           onInput={(event) => {
             setChannelSearch(event.currentTarget.value);
@@ -252,6 +332,35 @@ function ChannelPickerDialog({
           autoComplete="off"
         />
       </label>
+
+      {availableQuickFilters.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick channel filters">
+          <span className="mr-1 text-xs font-medium text-[color:var(--color-text-muted)]">Filter by</span>
+          {availableQuickFilters.map(({ id, label }) => {
+            const isActive = activeQuickFilter === id;
+
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={`Filter by ${label}`}
+                aria-pressed={isActive}
+                className={`min-h-9 rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${
+                  isActive
+                    ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+                    : 'border-[var(--operator-card-border)] bg-[var(--operator-ghost-button-bg)] text-[color:var(--color-text-muted)] hover:border-[var(--color-primary)]/60 hover:text-[var(--color-text)]'
+                }`}
+                onClick={() => {
+                  setActiveQuickFilter((currentFilter) => (currentFilter === id ? null : id));
+                  setHighlightedIndex(0);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <div className="overflow-hidden rounded-2xl border border-[var(--operator-card-border)] bg-[var(--operator-card-bg)] shadow-[var(--operator-input-shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-[color:var(--color-text-muted)]">
@@ -317,9 +426,17 @@ function ProductChannelSelector(props: {
   selectedChannel: string;
   onChannelChange: (channel: string) => void;
   channelLabel: (channel: string) => string;
+  channelSearchMetadata?: Readonly<Record<string, ChannelSearchMetadata>>;
   disabled: boolean;
 }) {
-  const { channels, selectedChannel, onChannelChange, channelLabel, disabled } = props;
+  const {
+    channels,
+    selectedChannel,
+    onChannelChange,
+    channelLabel,
+    channelSearchMetadata,
+    disabled,
+  } = props;
   const { openModal, closeModal, isOpen } = useModal();
 
   const openSelector = useCallback(() => {
@@ -329,7 +446,7 @@ function ProductChannelSelector(props: {
 
     openModal({
       title: 'Select channel',
-      description: 'Search by channel name or ID, then choose a channel to continue.',
+      description: 'Search by upstream, product line, payment product, channel name, or ID.',
       dismissible: true,
       children: (
         <ChannelPickerDialog
@@ -337,10 +454,19 @@ function ProductChannelSelector(props: {
           selectedChannel={selectedChannel}
           onChannelChange={onChannelChange}
           channelLabel={channelLabel}
+          channelSearchMetadata={channelSearchMetadata}
         />
       ),
     });
-  }, [channelLabel, channels, disabled, onChannelChange, openModal, selectedChannel]);
+  }, [
+    channelLabel,
+    channelSearchMetadata,
+    channels,
+    disabled,
+    onChannelChange,
+    openModal,
+    selectedChannel,
+  ]);
 
   useEffect(() => {
     if (disabled && isOpen) {
@@ -384,7 +510,7 @@ function ProductChannelSelector(props: {
             {channelShortcut.label}
           </kbd>
         </span>
-        <span className="text-xs text-[color:var(--color-text-muted)]">Search by name or ID</span>
+        <span className="text-xs text-[color:var(--color-text-muted)]">Search channel and product identifiers</span>
       </div>
 
       <button
@@ -683,7 +809,7 @@ export function SchemaFields(props: {
 /**
  * Renders the shared request-builder card used by the operator pages.
  *
- * @param props Channel selector, core and additional schema fields, actions, and optional details or footer content.
+ * @param props Channel selector (including optional search-only metadata), form schemas, actions, and optional details or footer content.
  * @returns Shared form card for editing and dispatching operator requests.
  * @throws An error raised while rendering child content.
  */
@@ -692,6 +818,7 @@ export function RequestBuilderCard(props: {
   selectedChannel: string;
   onChannelChange: (channel: string) => void;
   channelLabel?: (channel: string) => string;
+  channelSearchMetadata?: Readonly<Record<string, ChannelSearchMetadata>>;
   channelDetail?: ReactNode;
   advancedDetail?: ReactNode;
   commonSchema: SharedFieldMap;
@@ -713,6 +840,7 @@ export function RequestBuilderCard(props: {
     selectedChannel,
     onChannelChange,
     channelLabel = (channel) => channel,
+    channelSearchMetadata,
     channelDetail,
     advancedDetail,
     commonSchema,
@@ -755,6 +883,7 @@ export function RequestBuilderCard(props: {
           selectedChannel={selectedChannel}
           onChannelChange={onChannelChange}
           channelLabel={channelLabel}
+          channelSearchMetadata={channelSearchMetadata}
           disabled={disabled}
         />
         {channelDetail ? <div className="mt-3">{channelDetail}</div> : null}
