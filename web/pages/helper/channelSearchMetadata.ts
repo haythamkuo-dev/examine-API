@@ -39,6 +39,7 @@ export type PaymentProductId =
   | 'tmn'
   | 'skrill'
   | 'cash'
+  | 'cash_app'
   | 'gcash'
   | 'bank_transfer'
   | 'mobile_money'
@@ -278,6 +279,10 @@ export const depositChannelSearchMetadata = createChannelSearchRegistry([
   },
   {
     channels: ['cashapp_usd'],
+    relation: createRelation('futurepay', 'Futurepay', 'cash_app', 'Cash App'),
+  },
+  {
+    channels: ['gcash_usd'],
     relation: createRelation('futurepay', 'Futurepay', 'gcash', 'Gcash'),
   },
   {

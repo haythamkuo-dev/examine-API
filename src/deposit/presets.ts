@@ -1502,6 +1502,15 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
     schema: clone(EMPTY_COLLECT_SCHEMA),
     values: { payment_order: { collect: {} } },
   },
+  gcash_usd: {
+    commonValues: {
+      productNo: 'DEP-FUTUREPAY_COLLECT-GCASHPH-USD',
+      amount: '10.00',
+      currencyCode: 'USD',
+    },
+    schema: {},
+    values: {},
+  },
   'JCB-USD': {
     commonValues: { productNo: 'DEP-FUTUREPAY_COLLECT-GENERALJCBCOLLECT-USD', amount: '99.99', currencyCode: 'USD' },
     schema: clone(JCB_SCHEMA),
