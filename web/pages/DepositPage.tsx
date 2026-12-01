@@ -72,9 +72,9 @@ export function DepositPage() {
         onEnvironmentChange={theme.setMode}
       />
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(320px,460px)_minmax(0,1fr)]">
+      <section className="flex flex-col gap-6 sm:flex-row">
         <form
-          className="contents"
+          className="sm:w-2/5 sm:min-w-[280px] sm:max-w-[460px] sm:shrink-0"
           onSubmit={(event) => event.preventDefault()}
         >
           <RequestBuilderCard
@@ -109,7 +109,7 @@ export function DepositPage() {
           />
         </form>
 
-        <section className="grid min-w-0 content-start gap-6">
+        <section className="flex min-w-0 flex-1 flex-col gap-6">
           <JsonPanel
             title="Request preview"
             body={preview ? { payload: preview.request.payload } : null}
@@ -118,16 +118,18 @@ export function DepositPage() {
             copyable
           />
           <CheckoutUrlPanel url={apiResult?.ok ? apiResult.checkoutUrl : undefined} />
-          <ResultPanel
-            statusLabel={apiResult ? `${apiResult.action.toUpperCase()}${apiResult.status !== null ? ` Status ${apiResult.status}` : ''}` : null}
-            message={apiResult?.message ?? null}
-            details={apiResult?.details ?? null}
-            ok={apiResult?.ok}
-            raw={apiResult?.raw}
-            emptyState={resultEmptyState}
-            logContext={apiResult?.logContext ?? createLogContext}
-            copyable
-          />
+          <div className="grid min-h-0 flex-1">
+            <ResultPanel
+              statusLabel={apiResult ? `${apiResult.action.toUpperCase()}${apiResult.status !== null ? ` Status ${apiResult.status}` : ''}` : null}
+              message={apiResult?.message ?? null}
+              details={apiResult?.details ?? null}
+              ok={apiResult?.ok}
+              raw={apiResult?.raw}
+              emptyState={resultEmptyState}
+              logContext={apiResult?.logContext ?? createLogContext}
+              copyable
+            />
+          </div>
         </section>
       </section>
     </OperatorThemeFrame>

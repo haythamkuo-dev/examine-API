@@ -22,7 +22,7 @@ const AppShell = () => {
 
   return (
     <AppThemeFrame mode={theme.colorTheme}>
-      <main className="relative mx-auto min-h-screen w-full max-w-[1440px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      <main className="relative min-h-screen w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           <ScrollToTopButton />
           <header className="mb-8 overflow-hidden rounded-[32px] border border-[var(--app-shell-header-border)] bg-[var(--app-shell-header-bg)] p-6 shadow-[var(--shadow-xl)] backdrop-blur-xl sm:p-8">
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)] lg:items-end">

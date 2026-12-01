@@ -77,9 +77,9 @@ export function PayoutPage() {
         onEnvironmentChange={theme.setMode}
       />
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(320px,460px)_minmax(0,1fr)]">
+      <section className="flex flex-col gap-6 sm:flex-row">
         <form
-          className="contents"
+          className="sm:w-2/5 sm:min-w-[280px] sm:max-w-[460px] sm:shrink-0"
           onSubmit={(event) => event.preventDefault()}
         >
           <RequestBuilderCard
@@ -116,7 +116,7 @@ export function PayoutPage() {
           />
         </form>
 
-        <section className="grid min-w-0 content-start gap-6">
+        <section className="flex min-w-0 flex-1 flex-col gap-6">
           <JsonPanel
             title="Request preview"
             body={preview ? { payload: preview.request.payload } : null}
@@ -125,20 +125,22 @@ export function PayoutPage() {
             copyable
           />
           <CheckoutUrlPanel url={result?.ok ? result.checkoutUrl : undefined} />
-          <ResultPanel
-            statusLabel={
-              result
-                ? `${result.action.toUpperCase()}${result.status !== null ? ` Status ${result.status}` : ''}`
-                : null
-            }
-            message={result?.message ?? null}
-            details={result?.details ?? null}
-            ok={result?.ok}
-            raw={result?.raw}
-            emptyState={resultEmptyState}
-            logContext={result?.logContext ?? createLogContext}
-            copyable
-          />
+          <div className="grid min-h-0 flex-1">
+            <ResultPanel
+              statusLabel={
+                result
+                  ? `${result.action.toUpperCase()}${result.status !== null ? ` Status ${result.status}` : ''}`
+                  : null
+              }
+              message={result?.message ?? null}
+              details={result?.details ?? null}
+              ok={result?.ok}
+              raw={result?.raw}
+              emptyState={resultEmptyState}
+              logContext={result?.logContext ?? createLogContext}
+              copyable
+            />
+          </div>
         </section>
       </section>
     </OperatorThemeFrame>
