@@ -698,7 +698,7 @@ export function LoadingHero(props: {
         <StatusPill tone="neutral">環境: {environmentLabel}</StatusPill>
         <StatusPill tone="neutral">目標: {targetLabel}</StatusPill>
       </div>
-      <p className="mt-4 flex max-w-2xl items-center gap-3 text-base leading-7 text-[color:var(--color-text-muted)]">
+      <div className="mt-4 flex max-w-2xl flex-col items-start gap-3 text-base leading-7 text-[color:var(--color-text-muted)]">
         <LatticeLoader
           status={isLoading ? 'working' : 'error'}
           label="Loading"
@@ -708,8 +708,8 @@ export function LoadingHero(props: {
           errorColor="var(--status-danger-text)"
           className="shrink-0"
         />
-        <span>{message}</span>
-      </p>
+        <p className="m-0">{message}</p>
+      </div>
     </PageCard>
   );
 }

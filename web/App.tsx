@@ -1,4 +1,5 @@
-import { NavLink, Outlet, Route, Routes } from 'react-router-dom';
+import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import Aurora from './components/Aurora';
 import { DepositPage } from './pages/DepositPage';
 import { PayoutPage } from './pages/PayoutPage';
 import { SubscriptionPage } from './pages/SubscriptionPage';
@@ -19,13 +20,37 @@ const HomePage = () => null;
 
 const AppShell = () => {
   const theme = useAppTheme();
+  const isHomePage = useLocation().pathname === '/';
 
   return (
     <AppThemeFrame mode={theme.colorTheme}>
       <main className="relative min-h-screen w-full px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           <ScrollToTopButton />
-          <header className="mb-8 overflow-hidden rounded-[32px] border border-[var(--app-shell-header-border)] bg-[var(--app-shell-header-bg)] p-6 shadow-[var(--shadow-xl)] backdrop-blur-xl sm:p-8">
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)] lg:items-end">
+          <header className="relative isolate mb-8 overflow-hidden rounded-[32px] border border-[var(--app-shell-header-border)] bg-[var(--app-shell-header-bg)] p-6 shadow-[var(--shadow-xl)] backdrop-blur-xl sm:p-8">
+            {isHomePage && (
+              <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
+                <Aurora
+                  className="h-full w-full"
+                  colorStops={
+                    theme.colorTheme === 'dark'
+                      ? ['#F59E0B', '#8B5CF6', '#FBBF24']
+                      : ['#D97706', '#7C3AED', '#F59E0B']
+                  }
+                  amplitude={0.65}
+                  blend={0.75}
+                  speed={0.18}
+                  height={0.54}
+                  scale={0.72}
+                  glow={0.28}
+                  brightness={0.72}
+                  opacity={theme.colorTheme === 'dark' ? 0.38 : 0.24}
+                  mouseInteraction={false}
+                  lightMode={theme.colorTheme === 'light'}
+                  dpr={1.25}
+                />
+              </div>
+            )}
+            <div className="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)] lg:items-end">
               <div className="relative">
                 <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-[var(--color-primary)]/0 via-[var(--color-primary)]/80 to-[var(--color-cta)]/10" />
                 <p className="mb-3 pt-4 text-xs font-semibold uppercase tracking-[0.24em] text-[var(--color-primary)]">

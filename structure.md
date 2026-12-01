@@ -14,6 +14,7 @@
 ├── README.md
 ├── bun.lock
 ├── bunfig.toml
+├── components.json
 ├── data
 │   ├── deposit
 │   │   ├── channels
@@ -232,6 +233,7 @@
     ├── App.test.tsx
     ├── App.tsx
     ├── components
+    │   ├── Aurora.tsx
     │   ├── LatticeLoader.css
     │   └── LatticeLoader.tsx
     ├── hooks
@@ -276,4 +278,4 @@
     │       └── modal.tsx
     └── styles.css
 
-32 directories, 245 files
+32 directories, 247 files
