@@ -9,13 +9,13 @@ import {
   type ReactNode,
 } from 'react';
 import { ToastContainer } from 'react-toastify';
-import { FaSpinner } from 'react-icons/fa';
 import {
   getOperatorEnvironmentLabel,
   type ApiLogContext,
   type OperatorEnvironmentMode,
 } from './helper/operatorShared';
 import { JsonCopyButton } from './JsonCopyButton';
+import LatticeLoader from '../components/LatticeLoader';
 
 const panelClassName =
   'relative overflow-hidden rounded-[28px] border border-[var(--operator-panel-border)] bg-[var(--operator-panel-bg)] shadow-[var(--shadow-lg)] backdrop-blur-xl transition-colors duration-200';
@@ -699,7 +699,15 @@ export function LoadingHero(props: {
         <StatusPill tone="neutral">目標: {targetLabel}</StatusPill>
       </div>
       <p className="mt-4 flex max-w-2xl items-center gap-3 text-base leading-7 text-[color:var(--color-text-muted)]">
-        {isLoading ? <FaSpinner className="shrink-0 animate-spin text-[var(--color-primary)]" aria-hidden="true" /> : null}
+        <LatticeLoader
+          status={isLoading ? 'working' : 'error'}
+          label="Loading"
+          errorLabel="Failed after"
+          color="var(--color-primary)"
+          doneColor="var(--status-success-text)"
+          errorColor="var(--status-danger-text)"
+          className="shrink-0"
+        />
         <span>{message}</span>
       </p>
     </PageCard>

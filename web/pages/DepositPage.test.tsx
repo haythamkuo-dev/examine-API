@@ -367,7 +367,7 @@ describe('DepositPage', () => {
     const view = renderDepositPage();
 
     expect(view.getByText('Loading server-side defaults for the selected channel.')).toBeInTheDocument();
-    expect(view.container.querySelector('svg.animate-spin')).toBeInTheDocument();
+    expect(view.container.querySelector('.lattice-loader[data-status="working"]')).toBeInTheDocument();
 
     await view.findByRole('heading', { name: 'Deposit' });
     await view.findByText('Request builder');
@@ -1011,6 +1011,7 @@ describe('DepositPage', () => {
     const view = renderDepositPage();
 
     await view.findByText('API 503 from /api/deposit/defaults: defaults unavailable');
+    expect(view.getByText('Failed after')).toBeInTheDocument();
     expect(view.container.querySelector('svg.animate-spin')).not.toBeInTheDocument();
     expect(view.queryByRole('heading', { name: 'Request builder' })).not.toBeInTheDocument();
   });

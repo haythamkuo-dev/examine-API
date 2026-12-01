@@ -22,6 +22,8 @@
 │   │   │   ├── ALIPAY-8000.json
 │   │   │   ├── ALIPAY-CNY.json
 │   │   │   ├── ALIPAY-HKD.json
+│   │   │   ├── ALIPAYCN-USD.json
+│   │   │   ├── ALIPAYHK-USD.json
 │   │   │   ├── JCB-JPY.json
 │   │   │   ├── JCB-USD.json
 │   │   │   ├── PAYPAY-JPY.json
@@ -30,6 +32,7 @@
 │   │   │   ├── WECHAT-6016.json
 │   │   │   ├── WECHAT-6038.json
 │   │   │   ├── bdt_worldpay.json
+│   │   │   ├── cashapp_usd.json
 │   │   │   ├── cmoney-intercard.json
 │   │   │   ├── co_bank_transfer.json
 │   │   │   ├── co_cash.json
@@ -55,6 +58,7 @@
 │   │   │   ├── ezpay-wxqr-cny.json
 │   │   │   ├── ezpay-wxqr-hkd.json
 │   │   │   ├── ezpay-wxqr-usd.json
+│   │   │   ├── gcash_usd.json
 │   │   │   ├── googlepay_usd.json
 │   │   │   ├── id_dana_usd.json
 │   │   │   ├── inr_upi.json
@@ -124,11 +128,13 @@
 │   │   └── server-typecheck-errors.md
 │   ├── review
 │   │   ├── 2026-11-17-loki-product-family-variants-parity.md
-│   │   └── pending-dev-review.md
+│   │   ├── pending-dev-review.md
+│   │   └── pending-master-review.md
 │   ├── todos
 │   │   ├── 2026-10-22-preset-database-migration.md
 │   │   ├── 2026-11-13-backend-data-flow-decoupling.md
-│   │   └── 2026-11-17-loki-product-family-variants-refactor.md
+│   │   ├── 2026-11-17-loki-product-family-variants-refactor.md
+│   │   └── 2026-11-26-channel-search-identifiers.md
 │   └── writing
 │       └── query_merchant_turnover.sh
 ├── index.html
@@ -225,6 +231,9 @@
 └── web
     ├── App.test.tsx
     ├── App.tsx
+    ├── components
+    │   ├── LatticeLoader.css
+    │   └── LatticeLoader.tsx
     ├── hooks
     │   ├── useDepositOperator.test.ts
     │   ├── useDepositOperator.ts
@@ -245,6 +254,8 @@
     │   ├── SubscriptionPage.test.tsx
     │   ├── SubscriptionPage.tsx
     │   ├── helper
+    │   │   ├── channelSearchMetadata.test.ts
+    │   │   ├── channelSearchMetadata.ts
     │   │   ├── depositChannelLabels.ts
     │   │   ├── operatorApi.ts
     │   │   ├── operatorError.test.ts
@@ -265,4 +276,4 @@
     │       └── modal.tsx
     └── styles.css
 
-31 directories, 235 files
+32 directories, 245 files
