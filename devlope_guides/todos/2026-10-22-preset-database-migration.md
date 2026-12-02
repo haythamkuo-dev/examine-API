@@ -5,6 +5,7 @@
 - 文件等級：完整開發設計書。
 - 理由：本次變更會新增 PostgreSQL 持久化、migration、資料匯入、local / Supabase 部署邊界，並改變現有 JSON preset 的讀寫路徑。
 - 狀態：Phase 1、Phase 2、Phase 3 gate 已通過；後續開發起點為 Phase 4。本機 PostgreSQL 已完成 migration、disposable integration database lifecycle 與 adapter／repository 驗證，但尚未切換應用程式儲存層。
+- Phase 4 目標完成日：2026-12-04。
 - Phase handoff：除非發現回歸、設計／需求變更，或使用者明確要求重新驗證，後續 AI 不應重做或重新規劃 Phase 1、Phase 2、Phase 3，直接依本文件從 Phase 4 開始。
 - 主要規範：[AGENTS.md](../../AGENTS.md)。
 
@@ -295,12 +296,15 @@ POST create
 - Importer 以各 feature 現行 JSON loader 正規化後的 persistent projection 為來源，不把原始 JSON 檔直接當成 canonical projection。Deposit 由 `loadDepositPresets` 載入 JSON 並套用 family seed，再依 `normalizeDepositPresets` 的既有規則正規化：common values 由 seed 補缺；每個 channel 的 `schema` 與 `values` 各自採整欄來源優先，JSON 欄位存在時使用整欄 JSON，否則使用整欄 seed，不做深層合併。接著由 `toDepositPersistentProjection` 投影可持久化欄位並沿用 merchant reference 移除規則；`schema` 仍是 code-owned，不寫入資料庫。其他 feature 也使用各自現行 loader 與 persistent projection，不在 importer 重做合併規則。
 - 只寫入資料庫模型負責的欄位：feature common values 對應 `preset_sets.common_values`，channel common values 對應 `preset_channels.channel_common_values`，channel payload values 對應 `preset_channels.channel_values`；`(feature, channel)` identity 取自 backend manifest，時間欄位由資料庫產生。seed catalog 與 Web 搜尋 metadata 不另建資料列或欄位。
 - importer 明確排除 `merchantRef`／`merchantReference` 及其 legacy top-level 值；巢狀 JSON 的固定 `merchant_ref` template 值依現況保留，不把它誤判成 runtime merchant reference。
-- 每次匯入產出 manifest：source file、target row、row count、checksum、`ready`／`deferred`／`invalid` 狀態與錯誤原因。checksum 只比較 persistent projection，merchant reference 另由 API boundary 驗證。
+- 每次匯入產出 manifest：明確的 source identity／snapshot、target database identity、source file／target row、row count、source／target checksum、差異、readiness (`ready`／`deferred`／`invalid`)、import result (`inserted`／`no-op`／`updated`／`conflict`) 與錯誤原因。checksum 只比較 persistent projection，merchant reference 另由 API boundary 驗證。
+- Phase 5 runtime cutover 前，loader-normalized JSON persistent projection 是 importer 的準據。重跑時，若 PostgreSQL target row 與 JSON projection 相同，該 row 不做變更（no-op），也不更新 `updated_at`；若不一致，先保存本次執行前的 PostgreSQL target snapshot／export，manifest 逐 target row 記錄 source checksum、target checksum 與差異，再於同一匯入 transaction 中以 JSON projection 更新所有不一致 rows。
+- 新增式資料管理只限制 frozen JSON source snapshot：既有 source rows 不更新或刪除；新增資料以新 snapshot 表達，凍結後不得修改原 snapshot。Runtime preset save 仍可更新既有 PostgreSQL rows，並依 `updated_at` concurrency contract 執行。
+- Importer 的適用範圍是單一明確 target database。每次執行都必須記錄 target identity 與 cutover state。`pre-cutover` target 可依 frozen JSON projection 執行 reconciliation：相同 row 為 no-op，不一致 row 在保存執行前 snapshot 後於單一 transaction 更新。`runtime` target 只允許 additive import：缺少的 row 可新增，相同 row 為 no-op；既有 row 若與 source 不一致，記錄 `conflict` 並跳過，等待 owner 明確處理，不得由 importer 更新或刪除。限制依每個 target database 自己的 cutover state 判定，不依全域 phase 編號推定。
 - Phase 4 必須重新產生目前 HEAD 的 parity 證據，比對 loader 正規化後的 persistent projection 與實際匯入資料。既有 [Loki product-family parity 紀錄](../review/2026-11-17-loki-product-family-variants-parity.md)只比較歷史 commit，且明確不驗證目前 HEAD，不能替代本次匯入 gate。
-- 匯入具 transaction boundary 與 idempotency；匯入前保存 JSON snapshot，匯入後保存 PostgreSQL dump／export。
+- 匯入具 transaction boundary 與 idempotency；每次匯入執行前保存 JSON source snapshot 與 PostgreSQL target snapshot／export，匯入後保存 manifest 與 PostgreSQL dump／export。
 - JCB 檔案的 invalid JSON 語法已修復，但在重新完成 audit、import、parity 與資料 owner readiness 確認前，仍不得報告「完整 parity」；其餘資料可先完成 local readiness。
 
-**Phase 4 gate：** importer 可重跑、manifest 可審計、目前 HEAD 的 loader-normalized persistent projection 與匯入資料 parity 通過、JCB 修復與 readiness 狀態明確可見，且沒有任何 merchant reference 寫入 DB；尚未進行 production 或 Supabase runtime switch。
+**Phase 4 gate：** importer 可重跑；相同 projection 重跑為 no-op；不一致 rows 的執行前 snapshot、manifest 差異與 transaction 更新均可審計；目前 HEAD 的 loader-normalized persistent projection 與匯入資料 parity 通過；JCB 修復與 readiness 狀態明確可見；沒有任何 merchant reference 寫入 DB。此 gate 不代表任何 runtime cutover 已完成。
 
 ### Phase 5：本機 runtime cutover
 
@@ -308,6 +312,7 @@ POST create
 - local preflight 必須確認 migration、import manifest、DB connectivity 與 parity report。JCB 在重新完成 readiness 確認前，只能在明確的 non-production local gate 下允許切換，且報告仍標記為 incomplete；staging／production 不接受未完成的 readiness。
 - 本機切換後 PostgreSQL 是唯一 runtime source of truth；不得 per-channel 靜默 fallback 到 JSON。JSON 保留為 read-only export／fixture 與明確 rollback source。
 - 驗證 `GET defaults`、save、preview、create、merchant-ref generation、前端 transient candidate、final upstream payload 與 DB 不保存 merchant reference。
+- **Target database／cutover state：** local PostgreSQL；切換前記錄為 `pre-cutover`，Phase 5 gate 通過並切換後記錄為 `runtime`。此後 importer 對此 target 僅可新增缺少的 rows；既有相同 row no-op，內容不同則記錄 conflict 並停止該 row 的匯入，不得以 JSON 更新或刪除該 row。此狀態不代表其他 remote target 已切換。
 
 **Phase 5 gate：** local API／domain／repository integration gates 通過，切換與復原演練完成，且無雙寫或 silent fallback；未通過時維持 JSON runtime。
 
@@ -315,10 +320,13 @@ POST create
 
 - 先確認 Supabase 專案是否已有 schema／data；若非空，先以 remote baseline（例如 `db pull`）納入 migration review，不直接覆蓋。
 - 以 Supabase CLI 套用同一組 canonical migrations，確認 `preset_store` private schema、role privilege／RLS policy 與 server-only `DATABASE_URL` 邊界。
+- **Target database／cutover state：** 使用暫存的 Supabase staging clone 作為驗證 target，與 Phase 8 最終共用 production database 分開。clone identity 與目前 state 必須記入 preflight／manifest；只有 `pre-cutover` clone 可匯入。若此 clone 之後切換為 staging runtime，立即記錄為 `runtime`；後續 JSON import 僅可新增 rows，既有 row 差異須記為 conflict，不得覆寫。clone 不升格為 production shared target。
+- staging import 前必須明確指定本次採用的 source snapshot 與 target database，並將 identity／checksum 寫入 manifest；不可默認使用 repository 中最新的 JSON。若 source 不代表最新核准資料，或 target 已有未包含於 source 的較新寫入，必須停止匯入並先選定正確來源。
+- migration source snapshot 採新增式管理：既有 source rows 不更新或刪除。snapshot 凍結後若新增 rows，必須產生新的 immutable snapshot，並重新執行 Phase 6 staging import 與 parity；未通過新版 snapshot 的 staging 驗證前，不得進入 Phase 8 production import。Runtime save 對 PostgreSQL rows 的更新不受此 source snapshot 規則限制。
 - 執行 staging import、manifest、parity、API smoke test 與 rollback rehearsal；只連 server-side credential，不把 service credential 或 DB URL 放入前端。
 - staging 僅驗證部署與行為，不視為 production cutover 授權。
 
-**Phase 6 gate：** remote migration history、schema security、data parity、merchant boundary、DB lifecycle 與 staging rollback rehearsal 通過；JCB readiness 未完成時不得進入 production acceptance。
+**Phase 6 gate：** remote migration history、schema security、明確的 import source／target identity 與 checksum、data parity、merchant boundary、DB lifecycle 與 staging rollback rehearsal 通過；JCB readiness 未完成時不得進入 production acceptance。
 
 ### Phase 7：最終驗收與切換決策
 
@@ -333,11 +341,14 @@ POST create
 ### Phase 8：Production cutover 與 JSON runtime 退場
 
 - cutover 前保存 JSON snapshot、PostgreSQL backup、migration history 與 import manifest。
-- 套用 remote migration、執行 verified import、確認 connectivity 與 parity，再將 runtime flag 切為 PostgreSQL。
+- **Target database／cutover state：** production shared target 的 identity 與目前 state 必須記入 preflight／manifest。若 target 為 `pre-cutover`，明確指定 production import source snapshot 與 target，並保存 source／target identity、checksum 與執行前 snapshot；production import 必須使用 Phase 6 已通過 staging import／parity 的同一份 immutable source snapshot。若 snapshot 凍結後新增 rows，必須建立新 snapshot 並重新完成 Phase 6 staging 驗證，才可 production import。若 target 已為 `runtime`，Phase 8 只驗證既有資料，不重跑 initial import。不得用已過時 JSON 覆寫較新的 PostgreSQL 資料。
+- 先將 DB-capable build 部署到所有雲端 instances，並確認全 fleet 都執行可切換的版本；此時 runtime driver 維持 `json`。
+- 暫停 fleet-wide preset save，凍結並記錄本次核准的 import source snapshot；完成 target import、parity 與 connectivity 驗證後，協調全 fleet 一次切換到同一 PostgreSQL source。確認所有 instances 均使用 PostgreSQL 後恢復 save；target state 記錄為 `runtime`。
+- Production cutover 後，新增 preset rows 仍須先建立新的 immutable source snapshot，並重跑 Phase 6 staging import／parity。Production target 的 post-cutover importer 只新增缺少 rows；相同 row no-op；既有 row 若有差異則記錄 conflict 並略過，交由 owner 明確處理，不得整批覆寫或刪除。
 - 切換後停止 JSON runtime write；保留 JSON export／fixture 與一段保留期內的 read-only recovery material，不直接刪除原始資料。
 - 監控 defaults、save、preview、create、upstream request、DB error 與 conflict；若出現問題，依 rollback 規則處理，不用靜默 fallback。
 
-**Phase 8 gate：** production smoke test、監控與 rollback window 通過後，才可宣告 PostgreSQL 為唯一 runtime source of truth。
+**Phase 8 gate：** production import source／target 可追溯，且 source snapshot checksum 與 Phase 6 通過 staging 驗證的版本一致；所有雲端 runtime instances 均先部署 DB-capable build，再完成同一 PostgreSQL source 的 fleet-wide switch；preset save 僅在切換期間暫停，待全 fleet 確認使用 PostgreSQL 後恢復；post-cutover new-row import、no-op 與 conflict 行為符合 additive-only contract；production smoke test、監控與 rollback window 通過後，才可宣告 PostgreSQL 為唯一 runtime source of truth。
 
 ## 完成定義
 
@@ -367,11 +378,13 @@ POST create
 | 缺少 merchant input 導致 API 失敗或手動注入 | 不帶 merchant 欄位仍可進入 service；只有產生 API／domain generator 能建立商業值 | validation + service |
 | 動態巢狀 payload 遺失或固定 template 被誤清除 | representative channel JSONB round-trip；固定巢狀 `merchant_ref` 維持原值且不被當作 runtime 值 | importer / repository integration |
 | transaction 部分寫入 | Bun SQL transaction callback throw／reject 後 common 與 channel 都未提交的 rollback test | repository integration |
-| concurrent save 靜默覆蓋 | 以舊 `updated_at` 寫入，確認回傳 conflict 且所有受影響 row rollback；成功更新只改 `updated_at`、保留 `created_at` | repository integration |
+| concurrent save 靜默覆蓋（含多個 cloud instances／pool） | 兩個獨立 SQL pool 讀取同一 snapshot；一方 save 成功，另一方以 stale `updated_at` save 時回傳 conflict 且所有受影響 row rollback；成功更新只改 `updated_at`、保留 `created_at` | repository integration |
 | DB 故障被靜默 fallback | DB unavailable response test | API route |
 | JCB 或其他 JSON 解析錯誤被吞掉 | data audit／importer manifest 保留 `invalid`／`deferred` 原因，readiness 不可誤報 complete | import boundary |
 | `pix_brl` amount 持久化語意改變 | special channel persistence test | preset |
 | migration owner／remote history drift | local fresh DB、integration migration history、Supabase dry-run／staging push | deployment |
+| importer 來源不明／過期，或 cutover 後以 JSON 覆寫 runtime PostgreSQL | pre-cutover 不一致 row 先保存執行前 snapshot、記錄 source／target identity、checksum 與差異，再以單一 transaction 更新；runtime target 只新增缺少 rows，相同 row no-op，既有差異 row 記 conflict 並不寫入 | importer + repository integration + deployment gate |
+| snapshot 凍結後新增 rows 未進入 production | source checksum／row count 與 staging、production manifest 對照；新增 row 必須產生新 snapshot 並重跑 Phase 6 import/parity | importer + deployment gate |
 | disposable test DB 或 pool 未清理 | afterAll stop、`sql.close()`、CI database teardown failure test | test infrastructure |
 
 ## 驗證 Gate

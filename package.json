@@ -10,6 +10,7 @@
     "test:web": "bun test --isolate --preload ./tests/web-setup.ts ./web",
     "test:db": "bun test --isolate --preload ./tests/integration-setup.ts ./src/core/database.integration.test.ts",
     "db:migrate": "bun run scripts/database.ts migrate",
+    "db:preset-import": "bun run scripts/preset-import.ts",
     "db:integration:reset": "bun run scripts/database.ts integration-reset",
     "db:integration:provision": "bun run scripts/database.ts integration-provision",
     "db:integration:teardown": "bun run scripts/database.ts integration-teardown",

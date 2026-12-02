@@ -25,7 +25,9 @@ import {
   createPostgresPresetStorage,
   PresetStorageConflictError,
   PresetStorageDataError,
+  reconcilePostgresPresetImport,
 } from './postgresPresetStorage';
+import type { PresetImportSourceRow } from './presetImport';
 
 const describeIntegration = process.env.INTEGRATION_DATABASE_URL ? describe : describe.skip;
 
@@ -1021,5 +1023,142 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     } finally {
       await lifecycleDatabase?.close();
     }
+  });
+
+  test('imports loader projections idempotently and respects the target cutover state', async () => {
+    expect.hasAssertions();
+    expect(database).not.toBeNull();
+    if (!database) {
+      throw new Error('Integration database was not initialized.');
+    }
+
+    const channel = DEPOSIT_CHANNELS[0]!;
+    const sourceRows: PresetImportSourceRow[] = [
+      {
+        feature: 'deposit',
+        targetRow: 'preset_sets:deposit',
+        sourceFile: 'deposit/common.json',
+        readiness: 'ready',
+        values: {
+          commonValues: {
+            returnUrl: 'https://merchant.example/return',
+            merchantRef: 'legacy-runtime-value',
+          },
+        },
+      },
+      {
+        feature: 'deposit',
+        channel,
+        targetRow: 'preset_channels:deposit:' + channel,
+        sourceFile: 'deposit/channels/' + channel + '.json',
+        readiness: 'ready',
+        values: {
+          channelCommonValues: { productNo: 'PRODUCT-1' },
+          channelValues: {
+            payment_order: { merchant_ref: 'fixed-template-value' },
+          },
+        },
+      },
+    ];
+
+    const first = await reconcilePostgresPresetImport({
+      client: database.sql,
+      sourceRows,
+      cutoverState: 'pre-cutover',
+    });
+    expect(first.rows.map((row) => row.result)).toEqual(['inserted', 'inserted']);
+    expect(first.parity.complete).toBe(true);
+    expect(first.after.presetSets[0]?.commonValues).toEqual({
+      returnUrl: 'https://merchant.example/return',
+    });
+    expect(first.after.presetChannels[0]?.channelValues).toEqual({
+      payment_order: { merchant_ref: 'fixed-template-value' },
+    });
+
+    const second = await reconcilePostgresPresetImport({
+      client: database.sql,
+      sourceRows,
+      cutoverState: 'pre-cutover',
+    });
+    expect(second.rows.map((row) => row.result)).toEqual(['no-op', 'no-op']);
+    expect(second.before.presetSets[0]?.updatedAt).toBe(second.after.presetSets[0]?.updatedAt);
+    expect(second.before.presetChannels[0]?.updatedAt).toBe(
+      second.after.presetChannels[0]?.updatedAt,
+    );
+
+    const changedSourceRows = sourceRows.map((row) => row.targetRow === 'preset_sets:deposit'
+      ? {
+          ...row,
+          values: { commonValues: { returnUrl: 'https://merchant.example/updated' } },
+        }
+      : row);
+    const runtimeResult = await reconcilePostgresPresetImport({
+      client: database.sql,
+      sourceRows: changedSourceRows,
+      cutoverState: 'runtime',
+    });
+    expect(runtimeResult.rows.map((row) => row.result)).toEqual(['conflict', 'no-op']);
+    expect(runtimeResult.after.presetSets[0]?.commonValues).toEqual({
+      returnUrl: 'https://merchant.example/return',
+    });
+
+    const reconciled = await reconcilePostgresPresetImport({
+      client: database.sql,
+      sourceRows: changedSourceRows,
+      cutoverState: 'pre-cutover',
+    });
+    expect(reconciled.rows.map((row) => row.result)).toEqual(['updated', 'no-op']);
+    expect(reconciled.parity.complete).toBe(true);
+    expect(reconciled.after.presetSets[0]?.commonValues).toEqual({
+      returnUrl: 'https://merchant.example/updated',
+    });
+  });
+
+  test('rolls back every imported row when the pre-commit audit fails', async () => {
+    expect.hasAssertions();
+    expect(database).not.toBeNull();
+    if (!database) {
+      throw new Error('Integration database was not initialized.');
+    }
+
+    const sourceRows: PresetImportSourceRow[] = [
+      {
+        feature: 'deposit',
+        targetRow: 'preset_sets:deposit',
+        sourceFile: 'deposit/common.json',
+        readiness: 'ready',
+        values: { commonValues: { returnUrl: 'https://merchant.example/return' } },
+      },
+      {
+        feature: 'deposit',
+        channel: 'primary',
+        targetRow: 'preset_channels:deposit:primary',
+        sourceFile: 'deposit/channels/primary.json',
+        readiness: 'ready',
+        values: {
+          channelCommonValues: {},
+          channelValues: { value: 'source' },
+        },
+      },
+    ];
+
+    await expectDatabaseOperationToReject(
+      reconcilePostgresPresetImport({
+        client: database.sql,
+        sourceRows,
+        cutoverState: 'pre-cutover',
+        beforeCommit: async () => {
+          throw new Error('Simulated artifact write failure.');
+        },
+      }),
+    );
+
+    const remainingRows = await database.sql.unsafe<{ row_count: string }[]>(
+      `select (
+         (select count(*) from preset_store.preset_sets) +
+         (select count(*) from preset_store.preset_channels)
+       )::text as row_count`,
+    );
+    expect(Number(remainingRows[0]?.row_count)).toBe(0);
   });
 });

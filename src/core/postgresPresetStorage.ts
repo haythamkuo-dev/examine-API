@@ -1,5 +1,16 @@
 import type { SQL } from 'bun';
 import {
+  checksumPresetImportRow,
+  comparePresetImportParity,
+  getPresetImportTargetRows,
+  planPresetImport,
+  type PresetImportCutoverState,
+  type PresetImportDatabaseSnapshot,
+  type PresetImportManifestRow,
+  type PresetImportParity,
+  type PresetImportSourceRow,
+} from './presetImport';
+import {
   stripTransientMerchantReferenceKeys,
   PresetStorageConflictError as BasePresetStorageConflictError,
   PresetStorageError,
@@ -336,6 +347,247 @@ const rethrowPostgresStorageError = (feature: PresetFeature, error: unknown): ne
   }
 
   throw new PresetStorageUnavailableError(`postgres:${feature}`, error);
+};
+
+export type PostgresPresetImportResult = {
+  before: PresetImportDatabaseSnapshot;
+  after: PresetImportDatabaseSnapshot;
+  rows: PresetImportManifestRow[];
+  parity: PresetImportParity;
+};
+
+export type PostgresPresetImportOptions = {
+  client: SQL;
+  sourceRows: readonly PresetImportSourceRow[];
+  cutoverState: PresetImportCutoverState;
+  beforeWrite?: (
+    snapshot: PresetImportDatabaseSnapshot,
+    plan: readonly PresetImportManifestRow[],
+  ) => Promise<void>;
+  beforeCommit?: (result: PostgresPresetImportResult) => Promise<void>;
+};
+
+/**
+ * Describes a loader-to-database parity failure during a pre-cutover import.
+ */
+class PresetImportParityError extends Error {
+  /**
+   * Creates an error that forces a failed pre-cutover import transaction to roll back.
+   *
+   * @param mismatches Target rows that do not match the source projection after writes.
+   */
+  constructor(readonly mismatches: PresetImportParity['mismatches']) {
+    super('Preset import did not reach source parity; the transaction was rolled back.');
+    this.name = 'PresetImportParityError';
+  }
+}
+
+const readPresetImportSnapshot = async (
+  transaction: SqlExecutor,
+  knownFeatures: ReadonlySet<PresetFeature>,
+): Promise<PresetImportDatabaseSnapshot> => {
+  const setRows = await transaction.unsafe<PresetSetRow[]>(
+    `select feature, common_values, created_at::text as created_at, updated_at::text as updated_at
+     from preset_store.preset_sets
+     order by feature`,
+  );
+  const channelRows = await transaction.unsafe<PresetChannelRow[]>(
+    `select feature, channel, channel_common_values, channel_values,
+            created_at::text as created_at, updated_at::text as updated_at
+     from preset_store.preset_channels
+     order by feature, channel`,
+  );
+
+  const presetSets = setRows.map((row) => {
+    if (!knownFeatures.has(row.feature as PresetFeature) || !isJsonObject(row.common_values)) {
+      throw new PresetStorageDataError('PostgreSQL returned an invalid preset set export row.');
+    }
+
+    return {
+      feature: row.feature as PresetFeature,
+      commonValues: cloneJsonObject(row.common_values),
+      createdAt: normalizeTimestamp(row.created_at, 'preset_sets.created_at'),
+      updatedAt: normalizeTimestamp(row.updated_at, 'preset_sets.updated_at'),
+    };
+  });
+  const presetChannels = channelRows.map((row) => {
+    if (
+      !knownFeatures.has(row.feature as PresetFeature) ||
+      !isJsonObject(row.channel_common_values) ||
+      !isJsonObject(row.channel_values)
+    ) {
+      throw new PresetStorageDataError('PostgreSQL returned an invalid preset channel export row.');
+    }
+
+    return {
+      feature: row.feature as PresetFeature,
+      channel: row.channel,
+      channelCommonValues: cloneJsonObject(row.channel_common_values),
+      channelValues: cloneJsonObject(row.channel_values),
+      createdAt: normalizeTimestamp(row.created_at, 'preset_channels.created_at'),
+      updatedAt: normalizeTimestamp(row.updated_at, 'preset_channels.updated_at'),
+    };
+  });
+
+  return {
+    capturedAt: new Date().toISOString(),
+    presetSets,
+    presetChannels,
+  };
+};
+
+const writePresetImportRow = async (
+  transaction: SqlExecutor,
+  row: PresetImportManifestRow,
+): Promise<void> => {
+  if (row.result !== 'inserted' && row.result !== 'updated') {
+    return;
+  }
+
+  if (row.channel === undefined) {
+    const commonValues = encodeJsonObject(
+      stripTransientMerchantReferenceKeys(row.values.commonValues ?? {}),
+      'common_values',
+    );
+    const rows = row.result === 'inserted'
+      ? await transaction.unsafe<PresetSetRow[]>(
+          `insert into preset_store.preset_sets (feature, common_values)
+           values ($1, $2::jsonb)
+           on conflict (feature) do nothing
+           returning feature, common_values, created_at, updated_at`,
+          [row.feature, commonValues],
+        )
+      : await transaction.unsafe<PresetSetRow[]>(
+          `update preset_store.preset_sets
+           set common_values = $2::jsonb
+           where feature = $1
+           returning feature, common_values, created_at, updated_at`,
+          [row.feature, commonValues],
+        );
+
+    if (!rows[0]) {
+      throw new PresetStorageConflictError(row.feature, '*');
+    }
+    return;
+  }
+
+  const channelCommonValues = encodeJsonObject(
+    stripTransientMerchantReferenceKeys(row.values.channelCommonValues ?? {}),
+    'channel_common_values',
+  );
+  const channelValues = encodeJsonObject(
+    stripTransientMerchantReferenceKeys(row.values.channelValues ?? {}),
+    'channel_values',
+  );
+  const rows = row.result === 'inserted'
+    ? await transaction.unsafe<PresetChannelRow[]>(
+        `insert into preset_store.preset_channels
+          (feature, channel, channel_common_values, channel_values)
+         values ($1, $2, $3::jsonb, $4::jsonb)
+         on conflict (feature, channel) do nothing
+         returning feature, channel, channel_common_values, channel_values, created_at, updated_at`,
+        [row.feature, row.channel, channelCommonValues, channelValues],
+      )
+    : await transaction.unsafe<PresetChannelRow[]>(
+        `update preset_store.preset_channels
+         set channel_common_values = $3::jsonb,
+             channel_values = $4::jsonb
+         where feature = $1 and channel = $2
+         returning feature, channel, channel_common_values, channel_values, created_at, updated_at`,
+        [row.feature, row.channel, channelCommonValues, channelValues],
+      );
+
+  if (!rows[0]) {
+    throw new PresetStorageConflictError(row.feature, row.channel);
+  }
+};
+
+/**
+ * Reconciles frozen JSON projections into one explicit PostgreSQL target transaction.
+ *
+ * The operation locks both preset tables, exports the target before writing, applies all
+ * inserts and pre-cutover updates atomically, and exports the resulting rows before commit.
+ * Runtime targets only receive missing rows. Existing runtime rows with different checksums
+ * are recorded as conflicts and remain unchanged. Runtime merchant reference keys are
+ * removed again at the database boundary.
+ *
+ * @param options PostgreSQL client, frozen source rows, target state, and audit callbacks.
+ * @returns Before/after exports, row-level manifest results, and loader-normalized parity.
+ * @throws {TypeError} When row identity is invalid or the source includes invalid JSON.
+ * @throws {PresetStorageDataError} When PostgreSQL returns invalid preset data.
+ * @throws {PresetImportParityError} When a pre-cutover transaction cannot reach full parity.
+ */
+export const reconcilePostgresPresetImport = async (
+  options: PostgresPresetImportOptions,
+): Promise<PostgresPresetImportResult> => {
+  if (options.sourceRows.length === 0) {
+    throw new TypeError('Preset import requires at least one source row.');
+  }
+
+  const knownFeatures = new Set(options.sourceRows.map((row) => row.feature));
+  const targetRows = new Set<string>();
+  const setFeatures = new Set<string>();
+  for (const row of options.sourceRows) {
+    const expectedTarget = row.channel === undefined
+      ? 'preset_sets:' + row.feature
+      : 'preset_channels:' + row.feature + ':' + row.channel;
+    const invalidShape = row.channel === undefined
+      ? row.values.commonValues === undefined ||
+        row.values.channelCommonValues !== undefined ||
+        row.values.channelValues !== undefined
+      : !row.channel.trim() ||
+        row.values.commonValues !== undefined ||
+        row.values.channelCommonValues === undefined ||
+        row.values.channelValues === undefined;
+    if (row.targetRow !== expectedTarget || targetRows.has(row.targetRow) || invalidShape) {
+      throw new TypeError('Preset import contains an invalid or duplicate target row.');
+    }
+    targetRows.add(row.targetRow);
+    if (row.channel === undefined) {
+      setFeatures.add(row.feature);
+    }
+  }
+  for (const row of options.sourceRows) {
+    if (row.channel !== undefined && !setFeatures.has(row.feature)) {
+      throw new TypeError('Preset import channel row is missing its feature-level source row.');
+    }
+  }
+
+  return options.client.begin(async (transaction) => {
+    await transaction.unsafe(
+      'lock table preset_store.preset_sets, preset_store.preset_channels in share row exclusive mode',
+    );
+    const before = await readPresetImportSnapshot(transaction, knownFeatures);
+    const plan = planPresetImport(
+      options.sourceRows,
+      getPresetImportTargetRows(before),
+      options.cutoverState,
+    );
+    await options.beforeWrite?.(before, plan);
+
+    for (const row of plan) {
+      await writePresetImportRow(transaction, row);
+    }
+
+    const after = await readPresetImportSnapshot(transaction, knownFeatures);
+    const afterRows = getPresetImportTargetRows(after);
+    const afterByTarget = new Map(afterRows.map((row) => [row.targetRow, row] as const));
+    const rows = plan.map((row) => ({
+      ...row,
+      targetChecksumAfter: afterByTarget.has(row.targetRow)
+        ? checksumPresetImportRow(afterByTarget.get(row.targetRow)!.values)
+        : null,
+    }));
+    const parity = comparePresetImportParity(options.sourceRows, afterRows);
+    const result = { before, after, rows, parity };
+
+    await options.beforeCommit?.(result);
+    if (options.cutoverState === 'pre-cutover' && !parity.complete) {
+      throw new PresetImportParityError(parity.mismatches);
+    }
+
+    return result;
+  });
 };
 
 /**
