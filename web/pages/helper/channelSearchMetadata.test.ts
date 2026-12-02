@@ -157,6 +157,10 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'skrill', 'Skrill'),
     },
     {
+      channels: ['affirm_usd'],
+      relation: approvedRelation('futurepay', 'Futurepay', 'affirm', 'Affirm'),
+    },
+    {
       channels: ['duitnowqr_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'duitnow_qr', 'DuitNow QR'),
     },

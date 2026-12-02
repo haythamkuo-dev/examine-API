@@ -1,10 +1,10 @@
 # Channel 搜尋辨識符與後續篩選設計
 
 - 日期：2026-11-26
-- 最近更新：2026-11-27
-- 設計等級：完整開發設計書（草稿）
-- 狀態：已核准，可進入實作
-- 開發狀態：已完成
+- 最近更新：2026-12-02
+- 設計等級：完整開發設計書（已核准）
+- 狀態：第一階段設計與 operation-scoped mapping 已核准；第一階段實作驗收通過。
+- 開發狀態：三個操作的 metadata registry、頁面 wiring、搜尋與單選 quick filters 已實作；Web 測試、型別檢查與 Web build 均通過。
 
 ## 1. 設計等級與判定理由
 
@@ -50,7 +50,7 @@
 
 ### 第一階段非目標
 
-1. 不加入上游／產品下拉選單或多選 facet；這屬於後續進階篩選。
+1. 不加入上游／產品下拉選單或多選 facet；這屬於後續進階篩選。第一階段可用單選 quick filters 縮小搜尋結果，兩者範圍不同。
 2. 不新增辨識資料的頁面編輯器、API route、資料庫表或 migration。
 3. 不從 channel ID、label 或 productNo 自動推導產品分類及上游關係。
 4. 不修改 Deposit、Payout、Subscription 的 request payload、驗證、route 或上游行為。
@@ -58,16 +58,16 @@
 
 第一階段的 metadata 由專案 TypeScript 設定資料維護；若日後要在介面內編輯，需另行調整設計範圍。
 
-## 4. 設計結論（待整體核准）
+## 4. 設計結論（已核准）
 
 ### 4.1 Metadata 維護方式
 
-新增前端專用的 channel search metadata，放在既有前端 helper 範圍，例如：
+前端專用的 channel search metadata 已放在既有前端 helper 範圍：
 
-- 新增位置提案：web/pages/helper/channelSearchMetadata.ts
-- 每個 channel 以操作範圍與 channel ID 定位，避免 Deposit、Payout、Subscription 的 ID 重複時互相套用資料。
-- 每筆只寫入已確認的 channel 對應；產品 ID 依 5.3 區分為使用者指定值或一致命名提案，第一階段 aliases 留空。
-- 未登錄或未完成映射的 channel，仍可依既有 ID 和 label 搜尋。
+- 實作位置：`web/pages/helper/channelSearchMetadata.ts`。
+- Deposit、Payout、Subscription 各自使用獨立 registry，以操作範圍及 channel ID 定位資料，避免相同 ID 跨操作誤用。
+- 已核准的第一階段關係由 registry 測試的 `approvedMappingsByOperation` 明確列出，包含 Deposit `affirm_usd` 的 Futurepay／`affirm`／Affirm relation。
+- 未提供 metadata 的 channel 仍可依既有 ID 和 label 搜尋；registry integrity test 驗證 relation 與核准 mapping set 一致，各 page tests 驗證 registry keys 覆蓋各自的 manifest channels。
 
 metadata 的概念欄位：
 
@@ -115,7 +115,7 @@ const metadata: ChannelSearchMetadata = {
 
 `ChannelSearchMetadata` 由操作範圍與既有 channel ID 的組合鍵定位，例如 `(Subscription, internationalCreditCard)`；兩者不放進 metadata body，也不改成產品 ID。`UpstreamId`、`ProductLineId` 與 `PaymentProductId` 代表各自經核准的識別值型別。若 relation 有 `productLineId`，也提供對應的 `productLineDisplayName`；顯示名稱是搜尋／呈現文字，不參與 ID 配對。多上游時以多筆 `ChannelSearchRelation` 保存實際組合，例如 `(upstream A, product X)` 與 `(upstream B, product Y)`；不得改存成 `upstreamIds: [A, B]` 和 `paymentProductIds: [X, Y]` 這類平行陣列，因為會錯誤暗示 A/Y、B/X 也成立。欄位與陣列皆標為 `readonly`，避免執行中的搜尋流程修改設定。第一階段所有 `aliases` 仍為空陣列 `[]`。
 
-例如 Deposit 的 `international_credit_cards` 與 Subscription 的 `internationalCreditCard` 保留各自的 channel ID，但都使用 `intercard` 作為 Canonical Product ID，顯示名稱都是 `Intercard`。本文件以小寫 snake_case 作為一致命名提案，並在 5.3 列出已知支付產品的 ID 與顯示名稱，標明哪些 ID 是使用者指定、哪些是草稿提案。
+例如 Deposit 的 `international_credit_cards` 與 Subscription 的 `internationalCreditCard` 保留各自的 channel ID，但都使用 `intercard` 作為 Canonical Product ID，顯示名稱都是 `Intercard`。第一階段採用的 ID 與顯示名稱列於 5.3；registry 測試以 operation-scoped approved mapping set 保護其對應。Deposit `affirm_usd` 的 `affirm` relation 已列入該核准 mapping set，並於 5.4 B 記錄。
 
 `channelId` 和該 channel 的現有 label 是 channel-level 搜尋詞；每筆 relation 的上游／產品線 ID 與顯示名稱、`paymentProductId`、`paymentProductDisplayName` 是 relation-level 搜尋詞。搜尋時將 channel-level 詞與每筆 relation 的詞分別組成搜尋文字；不把不同 relation 的詞合併。不把這些欄位複製成 alias，也不自行增加同義詞、翻譯、地區／幣別寫法或其他拼法。大小寫、連字號與底線沿用既有正規化規則，不需要另列 alias。後續若要加入 alias，必須由使用者逐項確認。
 
@@ -150,6 +150,7 @@ metadata 僅用於前端 channel 搜尋和未來篩選。使用者選擇後仍�
 | 情境 | 行為 |
 | --- | --- |
 | 空搜尋字串 | 顯示該頁完整 channel 清單 |
+| 單選 quick filters | 對目前操作有對應 relation 的 channel 顯示 Loki、Intercard、Apple Pay、Google Pay 快速篩選；可與文字搜尋併用，一次啟用一個 quick filter |
 | 搜尋欄位層級 | Channel ID 與現有 label 屬於 channel-level；上游、產品線／用途、Canonical Product ID、Display Name 與推導出的「一般」屬於 relation-level |
 | 單一詞 | 在 channel-level 的既有 ID／label 與各 relation-level 的上游／產品線辨識值／Canonical Product ID／Display Name／「一般」中做不分大小寫的部分比對；第一階段 aliases 全部留空 |
 | 多個詞 | 採 AND 查詢、詞序不限；將 channel ID／label 與每筆 relation 分別組成搜尋文字，所有 query terms 必須在同一份組合文字中命中。只要有一筆 relation 滿足全部詞，channel 即命中；不得從不同 relation 拼接詞項 |
@@ -262,13 +263,13 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 | `google_pay` | Google Pay | 支付產品 |
 | `apple_pay` | Apple Pay | 支付產品 |
 
-表中的 Canonical Product ID 是跨 Deposit／Payout／Subscription 共用的穩定鍵；Display Name 是可搜尋及呈現的文字。即使將來翻譯或改寫 Display Name，也不得因此改變 ID。`intercard`、`south_africa_cards`、`rabbit_line_pay`、`tng` 是使用者提供的指定對照；其他未指定的 ID（包含 `bank_transfer`、`mobile_money`）是依 Display Name 採小寫 snake_case 的一致命名提案，待整體設計核准。此格式只是本草稿採用的命名慣例，不改變既有 channel ID。
+表中的 Canonical Product ID 是跨 Deposit／Payout／Subscription 共用的穩定鍵；Display Name 是可搜尋及呈現的文字。即使將來翻譯或改寫 Display Name，也不得因此改變 ID。`intercard`、`south_africa_cards`、`rabbit_line_pay`、`tng` 是使用者提供的指定對照；其他未指定的第一階段 ID（包含 `bank_transfer`、`mobile_money`）已納入核准的命名規則與 operation-scoped mapping set。registry test 以 `approvedMappingsByOperation` 保護這些對應。
 
 ### 5.4 逐 channel 對照與定案狀態
 
-以下列出設計中已確認的 channel 對產品／顯示名稱關係，並將 Canonical Product ID 與 Display Name 分開記錄。`intercard`、`south_africa_cards`、`rabbit_line_pay`、`tng` 採用使用者指定對照；其他新 ID 是本草稿的一致命名提案。既有 channel ID 原樣保留並繼續作為 API／表單值，除非另行明確確認變更。地區／幣別變體共用支付產品 ID，變體辨識仍可使用現有 channel ID。
+以下列出已核准的第一階段 channel 對產品／顯示名稱關係，並將 Canonical Product ID 與 Display Name 分開記錄。操作範圍如下：A、B 為 Deposit；C 為 Payout；D 每列明列操作範圍；E 為 Subscription。既有 channel ID 原樣保留並繼續作為 API／表單值。地區／幣別變體共用支付產品 ID，變體辨識仍可使用現有 channel ID。
 
-#### A. Loki 遊戲產品線（目前上游為 Futurepay）
+#### A. Deposit：Loki 遊戲產品線（目前上游為 Futurepay）
 
 | Channel ID | 產品線 ID／Display Name | Canonical Product ID／Display Name | 已確認上游 |
 | --- | --- | --- | --- |
@@ -278,7 +279,7 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 
 本組已確認目前上游皆為 Futurepay，並同時具有 Loki 產品線與 Google Pay／Apple Pay／Intercard 支付產品。搜尋 `Loki Google Pay` 時分別比對產品線與支付產品；不建立 `loki_google_pay` 這種組合式 Canonical Product ID。由於未來其他上游也可能提供遊戲產品，資料結構不把 Loki 的父層固定為 Futurepay。
 
-#### B. Futurepay 下的非 Loki（「一般」）產品
+#### B. Deposit：Futurepay 下的非 Loki（「一般」）產品
 
 以下 Futurepay source token 的上游分類與各列產品名稱均已確認；它們屬於 Futurepay 下非 Loki 的「一般」產品。
 
@@ -305,6 +306,7 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 | `co_pse_usd`、`co_pse` | `pse` | PSE | 變體面向 COP 與 USD 產品 |
 | `id_dana_usd` | `dana` | DANA |  |
 | `co_bank_transfer` | `bank_transfer` | Bank Transfer |  |
+| `affirm_usd` | `affirm` | Affirm | Futurepay |
 
 #### C. Payout 產品名稱
 
@@ -317,17 +319,17 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 
 #### D. 其他已辨識上游
 
-| Channel ID | 已確認上游 | Canonical Product ID | Display Name | 備註 |
+| 操作範圍與 Channel ID | 已確認上游 | Canonical Product ID | Display Name | 備註 |
 | --- | --- | --- | --- | --- |
-| `cmoney-intercard` | CMONEY | `intercard` | Intercard |  |
-| `ez-intercard-hkd`、`ez-intercard-usd`、`ez-intercard-jpy` | EZPAY | `intercard` | Intercard |  |
-| `ezpay-alipaycn-hkd`、`ezpay-alipaycn-usd`、`ezpay-alipayhk-hkd`、`ezpay-alipayhk-usd` | EZPAY | `alipay` | Alipay |  |
-| `ezpay-upop-cny`、`ezpay-upop-hkd`、`ezpay-upop-usd` | EZPAY | `upop` | UPOP |  |
-| `ezpay-wxh5-cny`、`ezpay-wxh5-hkd`、`ezpay-wxh5-usd` | EZPAY | `wxh5` | WXH5 |  |
-| `ezpay-wxqr-cny`、`ezpay-wxqr-hkd`、`ezpay-wxqr-usd` | EZPAY | `wxqr` | WXQR |  |
-| `ALIPAY-6014-USD`、`ALIPAY-6014`、`ALIPAY-8000` | HONGYUNPAY | `alipay` | Alipay |  |
-| `WECHAT-6013`、`WECHAT-6038`、`WECHAT-6016`、`WECHAT-6016-USD` | HONGYUNPAY | `wechat` | WeChat |  |
-| Deposit `bdt_worldpay`、Payout `bd_wallet` | WORLDPAY | `bkash` | BKash | 同一上游與產品已確認 |
+| Deposit `cmoney-intercard` | CMONEY | `intercard` | Intercard |  |
+| Deposit `ez-intercard-hkd`、`ez-intercard-usd`、`ez-intercard-jpy` | EZPAY | `intercard` | Intercard |  |
+| Deposit `ezpay-alipaycn-hkd`、`ezpay-alipaycn-usd`、`ezpay-alipayhk-hkd`、`ezpay-alipayhk-usd` | EZPAY | `alipay` | Alipay |  |
+| Deposit `ezpay-upop-cny`、`ezpay-upop-hkd`、`ezpay-upop-usd` | EZPAY | `upop` | UPOP |  |
+| Deposit `ezpay-wxh5-cny`、`ezpay-wxh5-hkd`、`ezpay-wxh5-usd` | EZPAY | `wxh5` | WXH5 |  |
+| Deposit `ezpay-wxqr-cny`、`ezpay-wxqr-hkd`、`ezpay-wxqr-usd` | EZPAY | `wxqr` | WXQR |  |
+| Deposit `ALIPAY-6014-USD`、`ALIPAY-6014`、`ALIPAY-8000` | HONGYUNPAY | `alipay` | Alipay |  |
+| Deposit `WECHAT-6013`、`WECHAT-6038`、`WECHAT-6016`、`WECHAT-6016-USD` | HONGYUNPAY | `wechat` | WeChat |  |
+| Deposit `bdt_worldpay`; Payout `bd_wallet` | WORLDPAY | `bkash` | BKash | 同一上游與產品已確認 |
 | Deposit `inr_upi` | EC | `upi` | UPI |  |
 | Payout `imps` | EC | `imps` | IMPS |  |
 | Deposit `linepay`、`linepay_invoice` | linepay | `line_pay` | LINE Pay | `linepay_invoice` 需發票，`linepay` 不需發票；上游 ID 與產品 ID 分屬不同欄位 |
@@ -355,7 +357,7 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 | South Africa Cards 名稱像地區／卡片類別 | `south_africa_cards`／South Africa Cards 依指定映射作為獨立產品 ID | 不推導其他卡片產品屬於此產品，也不把它當成地區或信用卡分類 |
 | international_credit_cards 是泛稱式 channel ID | Deposit `international_credit_cards` 與 Subscription `internationalCreditCard` 依確認映射共用 `intercard`／Intercard | 此映射不代表所有國際信用卡 channel 都是 Intercard；新增 channel 必須另行確認 |
 
-另有一項與產品分類決策無關的第一階段 metadata 前置檢查：5.4 A、B 與部分 D 列目前只列 Channel ID，未逐列標出 Deposit／Payout／Subscription。登錄這些項目前，須依現有頁面清單補上操作範圍，避免相同 ID 跨操作時套錯 metadata。
+第一階段 mapping 的操作範圍已在 A 至 E 標明；目前實作以三個獨立 registry 對應 Deposit、Payout、Subscription，registry test 對照核准 mapping set，page tests 檢查各自的 manifest coverage。Deposit `affirm_usd` 的 Futurepay／`affirm`／Affirm relation 已納入核准清單，並列於 B。
 
 #### G. 其餘待盤點範圍
 
@@ -367,14 +369,14 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 
 ### 5.5 後續補充方式
 
-5.4 中列出的 channel 對產品／顯示名稱關係已確認；其中非使用者指定的新 Canonical Product ID 是依一致命名規則提出的草稿值，須隨整體設計核准。F 節的產品分類決策留待後續 facet 階段，不阻塞第一階段搜尋；只有 5.4 A、B 與部分 D 中尚未標明操作範圍的 mapping，須在登錄前依現有頁面清單補齊 scope。開發時若發現額外 channel、辨識符或別名，先提出 `操作範圍 + channel ID → 缺少的上游 / Loki（如適用）/ Canonical Product ID / Display Name / 搜尋別名`，等使用者定義後再納入；未核准前保留現有 ID 與 label 搜尋。
+5.4 A 至 E 列出已核准的第一階段 channel mapping 與操作範圍；registry test 對照實際 relation 與核准 mapping set。Deposit `affirm_usd` 已列於 5.4 B，並納入核准清單。F 節的產品分類決策留待後續 facet 階段，不阻塞第一階段搜尋。日後若發現額外 channel、辨識符或別名，先提出 `操作範圍 + channel ID → 缺少的上游 / Loki（如適用）/ Canonical Product ID / Display Name / 搜尋別名`，等使用者定義後再納入；未核准前保留現有 ID 與 label 搜尋。
 
 ## 6. 階段範圍
 
 | 階段 | 範圍 |
 | --- | --- |
-| 第一階段 | Deposit、Payout、Subscription 三頁都使用已核准且操作範圍明確的上游／產品線（例如 Loki）／Canonical Product ID 與 Display Name；所有 metadata 的 aliases 留空（`[]`）；5.4 A、B 與部分 D 中尚缺操作範圍的 mapping，需依現有頁面清單補齊後才登錄；產品分類層級未定不阻塞搜尋；保留既有 keyboard 與選擇行為 |
-| 後續階段 | 以同一份 canonical 上游／產品線／支付產品資料提供進階篩選 UI；facet 欄位、產品分類層級、多選及組合方式另行定案 |
+| 第一階段 | Deposit、Payout、Subscription 三頁使用各自的 operation-scoped registry；搜尋已核准的上游／產品線／Canonical Product ID／Display Name，所有 aliases 留空（`[]`）；提供 Loki、Intercard、Apple Pay、Google Pay 的單選 quick filters（僅在該頁有對應 relation 時顯示）；保留既有 keyboard 與選擇行為。Deposit `affirm_usd` mapping 已列於 5.4 B 並納入核准清單 |
+| 後續階段 | 以同一份 canonical 上游／產品線／支付產品資料提供進階篩選 UI；完整 facet 欄位、產品分類層級、多選及組合方式另行定案；這些決策不由第一階段 quick filters 取代 |
 
 ## 7. 方案比較
 
@@ -391,25 +393,26 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 | RequestBuilderCard / ChannelPickerDialog | 擴充既有 UI 行為 | 搜尋欄新增核准的上游、產品線與支付產品匹配；aliases 欄位第一階段留空；channel ID、label 與 keyboard 操作保留 |
 | Deposit / Payout / Subscription pages | 擴充既有能力 | 三頁都傳入各自的 metadata map，已確認全部納入第一階段 |
 | Channel labels 與支付產品名稱 | 沿用並分開 | 現有 channel label 函式保留；relation 的 `paymentProductId` 是穩定產品鍵，`paymentProductDisplayName` 是可翻譯或調整的產品文字，彼此不取代 |
-| data JSON / preset | 無變更（採前端 registry 提案時） | 不增加搜尋欄位，不改既有 preset shape |
+| data JSON / preset | 無變更（第一階段採用前端 registry） | 不增加搜尋欄位，不改既有 preset shape |
 | API route / response | 無變更 | 不新增 endpoint 或 response 欄位 |
 | Domain / payload / signature | 無變更 | 搜尋 metadata 不進入 request payload |
 | Runtime / environment | 無變更 | 不新增環境變數或依賴 |
 
 ### 使用者可觀察行為
 
-| 行為 | 目前 | 提案 |
+| 行為 | 目前 | 第一階段設計 |
 | --- | --- | --- |
 | 搜尋 channel ID / label | 支援 | 保留 |
 | 搜尋上游／產品名稱 | 不支援，除非文字已出現在 ID 或 label | 對核准的 metadata 支援 |
 | 多詞 AND | 僅搜尋既有 channel ID／label | 以 channel-level 詞分別組合每筆 relation；所有詞須在同一組合文字命中，不跨 relation 拼接 |
 | 搜尋別名 | 不支援 | 第一階段所有 aliases 留空，不增加別名命中；後續另經確認才填入 |
 | 選取、鍵盤操作、結果計數 | 目前已支援 | 保留 |
+| 單選 quick filters | 尚無 | 在有對應 metadata relation 的操作頁提供 Loki、Intercard、Apple Pay、Google Pay 篩選，並可與文字搜尋併用 |
 | 進階篩選選單 | 尚無 | 第一階段不加入 |
 
 ## 9. 完成定義與驗證設計
 
-以下驗證是正式實作的必要驗收條件，不代表本次文件修訂已執行。5.4 A、B 與部分 D 尚未標明操作範圍的 mapping，必須先依現有頁面清單補定 scope；否則 Registry integrity test 無法證明完整涵蓋所有核准 mapping。產品分類層級的決策屬後續 facet 階段，不是第一階段搜尋的驗收前置條件。
+以下驗證是第一階段實作的必要驗收條件。5.4 A 至 E 已標明操作範圍；registry test 會比較各 operation registry、manifest 與核准 mapping set。產品分類層級的決策屬後續 facet 階段，不是第一階段搜尋的驗收前置條件。
 
 | 風險 | 測試或檢查 | 測試層級 |
 | --- | --- | --- |
@@ -429,10 +432,20 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 
 適用驗證 gate（依 AGENTS.md）：
 
-- bun run test:web：正式實作必須執行 Registry integrity、Deposit／Payout／Subscription 各一個 page boundary test，以及 component tests；不得只以 fixture component test 代替 registry coverage 或 page wiring。
-- tsc --noEmit：正式實作必須通過，確認 relation tuple、metadata registry 與 React props 型別一致。
-- bun run build:web：正式實作必須通過，確認 metadata registry 與各頁 wiring 能納入 production bundle。
-- 不適用 bun run test:api、API build 與 bun run test:db：此提案不修改後端/API/preset/資料庫；若最後方案跨入這些層，需重新選擇 gate。PostgreSQL integration gate 仍由使用者或 CI 執行。
+- bun run test:web：實作驗收須通過 Registry integrity、Deposit／Payout／Subscription 各一個 page boundary test，以及 component tests；不得只以 fixture component test 代替 registry coverage 或 page wiring。
+- tsc --noEmit：實作驗收須通過，確認 relation tuple、metadata registry 與 React props 型別一致。
+- bun run build:web：實作驗收須通過，確認 metadata registry 與各頁 wiring 能納入 production bundle。
+- 不適用 bun run test:api、API build 與 bun run test:db：第一階段不修改後端/API/preset/資料庫；若後續方案跨入這些層，需重新選擇 gate。PostgreSQL integration gate 仍由使用者或 CI 執行。
+
+### 實作與驗證現況（2026-12-02）
+
+- [channelSearchMetadata.ts](../../web/pages/helper/channelSearchMetadata.ts) 定義 Deposit、Payout、Subscription 三個獨立 registry；三個操作頁分別傳入對應 registry。[DepositPage.tsx](../../web/pages/DepositPage.tsx)、[PayoutPage.tsx](../../web/pages/PayoutPage.tsx)、[SubscriptionPage.tsx](../../web/pages/SubscriptionPage.tsx)
+- [channelSearchMetadata.test.ts](../../web/pages/helper/channelSearchMetadata.test.ts) 檢查 registry 對應的 channel 都在各自 manifest，並將實際 relation 與 `approvedMappingsByOperation` 比對；各 page test 檢查 metadata keys 覆蓋該操作 manifest。
+- `bun run test:web`：113 pass、0 fail、624 expect calls。Deposit `affirm_usd → Futurepay / affirm / Affirm` relation 已列入核准 mapping set。
+- `tsc --noEmit`：通過。
+- `bun run build:web`：通過；Vite 輸出 `src/utils.ts` 的 `crypto` browser externalization warning。
+
+第一階段實作驗收通過。Web build 輸出 `src/utils.ts` 的 `crypto` browser externalization warning，未影響 build 結果。
 
 ## 10. 風險、回復與限制
 
@@ -451,7 +464,7 @@ Deposit 與 Subscription 共用 `intercard` 作為產品身分，不會合併或
 
 ## 11. 核准與開發中處理
 
-第一階段 aliases 規則、指定的產品 ID／Display Name 對照與已列 channel 關係已確認；其他新產品 ID 是本草稿的一致命名提案。產品分類層級留待後續 facet 階段決策，不阻塞第一階段搜尋。5.4 A、B 與部分 D 的 mapping 若缺少操作範圍，須在該項登錄前依現有頁面清單補齊；實作開始前仍需使用者明確核准本設計書。若開發時遇到未列 channel 或缺少辨識符，依 5.5 提出並等待定義。
+第一階段設計與 operation-scoped mapping 已核准；搜尋、單選 quick filters、三個 registry 與各頁 wiring 均已實作，Web 測試、型別檢查與 Web build 通過。Deposit `affirm_usd → Futurepay / affirm / Affirm` 已列入 5.4 B 與核准 mapping set。完整 facet 欄位、產品分類層級、多選及組合方式留待後續階段，不阻塞第一階段搜尋。若未來遇到其他未列 channel 或缺少辨識符，依 5.5 提出並等待定義。
 
 若選擇介面內編輯、資料庫持久化，或需要修改 channel JSON／API contract，應先更新設計書並重新確認影響面與驗證範圍。
 

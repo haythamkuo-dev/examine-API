@@ -3,11 +3,13 @@
 ## 文件定位
 
 - 文件等級：完整開發設計書。
-- 文件狀態：實作完成。
+- 文件狀態：已封存（Phase 0／Phase 1 設計與實作紀錄）。
+- 封存範圍：Phase 0 測試收斂與 Phase 1 family catalog 實作。Phase 2 舊 template export caller audit 保留為獨立後續工作。
+- 驗證紀錄：Apple Pay Japan `telephone_number` 補正後的 gate 結果未記錄於本文件；補正前的 179 tests 結果不作為該 assertion 的驗證證據。
 - 文件日期：2026-11-17。
 - 主要規範：[AGENTS.md](../../AGENTS.md)。
 - 設計文件規範：[ai_design_doc_writing.md](../ai_design_doc_writing.md)。
-- 本文件不授權直接實作。完成確認前，不修改本設計所描述的 production runtime。
+本文件封存 Phase 0／Phase 1 的設計與實作範圍。Phase 2 的舊 template export caller audit 與後續 cleanup 仍需另行處理。
 
 本設計處理三個 Deposit 產品家族：Loki 國際信用卡、Google Pay、Apple Pay。每個家族包含多個地區或幣別變體。變體保留既有 `channel`、preset 檔案與 UI label。runtime 內部改用產品家族定義產生共用 seed 設定。
 
@@ -33,9 +35,9 @@ ASD-STE100 主要用於英文技術文件。本文件以相同的受控技術寫
 2. `src/deposit/presets.ts` 的 `getSeedChannelConfigs` 以大型物件逐一定義 channel seed config。
 3. `data/deposit/channels/*.json` 保存每個 channel 的可編輯 preset 值。
 
-目前的 `getSeedChannelConfigs` 以 channel 為主要組織方式。相同產品的共用 schema 與 payload 值會在多個變體中重複。維護者修改共用規則時，必須檢查多個區塊。
+設計啟動前的 `getSeedChannelConfigs` 以 channel 為主要組織方式。相同產品的共用 schema 與 payload 值會在多個變體中重複，維護者修改共用規則時必須檢查多個區塊。Phase 1 已將這些 seed config 改由 family catalog 組織。
 
-Phase 0 的測試收斂已移除重複的地區案例，但 Apple Pay Japan 的三個保護案例目前只在 `collect` 內斷言 `product_name`。這些案例仍檢查 product number、JPY、amount 與 direct checkout，因此問題不是完全沒有驗證，而是沒有完整保護 Japan 的 `telephone_number` 契約。Phase 0 在補回 `telephone_number` 的精確值並重新執行適用 gate 前，不得宣稱已完整保留這項已知回歸風險。
+Phase 0 測試收斂初期發現 Apple Pay Japan 的三個保護案例只在 `collect` 內斷言 `product_name`，未斷言 Japan 的 `telephone_number` 契約。這是當時的歷史發現。後續測試已加入 `telephone_number=+819012345678` assertion；目前測試程式碼可見於 [web request tests](../../src/deposit/web.test.ts#L366) 與 [API defaults tests](../../src/server/routes/deposit.test.ts#L635)。補正後的 gate 執行結果尚未記錄於本文件，詳見「驗證紀錄」。
 
 目前 runtime 還有一條舊的 template 路徑。`src/domains/deposit.ts` 匯出 `createDepositTemplates`、`createDepositPayload` 與 `createDepositRequest`。目前 repo 內的 deposit route 使用 `createStructuredDepositRequest`。目前 repo 內沒有找到舊 template 路徑的 production caller。外部 caller 是否存在，仍未確認。
 
@@ -283,21 +285,21 @@ Family catalog 不得讀取 HTTP request。Family catalog 不得產生 merchant 
 
 本次 runtime 重構預期不改變 API 可觀察行為。若實作發現 request payload、defaults response、錯誤行為或 data precedence 改變，必須停止受影響的實作路徑，先更新設計並取得確認。
 
-## 測試收斂方案
+## 測試收斂與補正紀錄
 
-目前已完成的測試收斂如下：
+Phase 0 測試收斂保留以下代表案例：
 
 - `src/server/routes/deposit.test.ts` 保留 Loki 國際信用卡 USD、Google Pay USD、Google Pay Japan、Apple Pay USD 與 Apple Pay Japan。
 - `src/deposit/web.test.ts` 保留 Loki representative variant、Google Pay Japan、Apple Pay USD 與 Apple Pay Japan。
 - `web/pages/DepositPage.test.tsx` 的 channel label mapping 仍保留所有 channel。Label 是每個 channel 的公開 UI contract。
 
-未來實作 family catalog 時，不得重新加入每個地區一組完整 API flow test。需要增加測試時，優先增加一個 family catalog invariant test。該測試應檢查共用欄位與 variant override。測試不應逐一複製每個 API response assertion。
+Phase 1 實作 family catalog 時，沒有重新加入每個地區一組完整 API flow test。新增的 family catalog invariant test 檢查共用欄位與 variant override；測試不逐一複製 API response assertion。
 
 Apple Pay Japan 不會被合併到 Apple Pay USD test。Apple Pay Japan 的 JPY 與 collect values 會造成不同的 payload risk。因此 Apple Pay Japan 保留一個 special variant test。
 
-### Phase 0 contract correction
+### Phase 0 contract correction：初始缺口與後續補正
 
-目前三個 Apple Pay Japan 相關案例都沒有精確斷言 `telephone_number`。Phase 0 的補正只需要在既有案例加入以下斷言，不需要恢復已刪除的地區重複測試：
+Phase 0 初始測試收斂後，三個 Apple Pay Japan 相關案例都沒有精確斷言 `telephone_number`。補正沿用既有案例，不恢復已刪除的地區重複測試。下表保留當時要求的 assertion 與其保護風險：
 
 | Test layer | File and case | Required assertion | Protected risk |
 | --- | --- | --- | --- |
@@ -307,7 +309,7 @@ Apple Pay Japan 不會被合併到 Apple Pay USD test。Apple Pay Japan 的 JPY 
 
 三個案例仍應保留既有的 product number、JPY、amount、direct checkout 與 product name 斷言。API defaults case 若同時保護 schema contract，也應確認 `telephone_number` 欄位仍為 required。這三個 assertion 的期望值必須相同，且必須使用 exact value，不得只檢查欄位存在或使用空字串以外的寬鬆條件。
 
-Phase 0 的補正完成條件是三個 assertion 都已加入，且 `bun run test:api`、`tsc --noEmit` 與 `git diff --check` 重新通過。完成前，文件中的 Phase 0 狀態必須維持「需補正」。
+三個 assertion 已加入目前測試程式碼。補正完成條件仍包括 `bun run test:api`、`tsc --noEmit` 與 `git diff --check` 在補正後重新通過；本文件沒有保存這次執行的日期、commit 或輸出，因此 gate 驗證狀態仍待補證據。
 
 ### Phase 1 catalog and invariant tests
 
@@ -360,11 +362,11 @@ Phase 1 diff 應主要限制在 `src/deposit/presets.ts` 與最低必要的 pres
 
 ## 實作分期
 
-### Phase 0：測試收斂，已完成
+### Phase 0：測試收斂，補正完成；補正後 gate 證據待補
 
 Phase 0 已合併重複的地區測試，也沒有改變 production runtime。Apple Pay Japan 的三個 special cases 已補回 `telephone_number` 的精確斷言，特殊資料契約的風險保留已完成。
 
-Phase 0 的測試保留 canonical product cases 與 special variant cases。`telephone_number=+819012345678` 的 seed、request payload 與 API defaults assertion 已加入，且適用的 API test、型別檢查與 diff gate 已通過。
+Phase 0 的測試保留 canonical product cases 與 special variant cases。`telephone_number=+819012345678` 的 seed、request payload 與 API defaults assertion 已加入。補正後測試、型別檢查與 diff gate 的執行日期、commit 或輸出未記錄於本文件，因此此項 gate 驗證狀態仍待補證據。
 
 ### Phase 1：建立 family catalog，已完成實作
 
@@ -377,7 +379,7 @@ Phase 1 必須完成以下事項：
 - 保留非 Loki family 的既有 seed config。
 - 保留 JSON source 的既有 normalization 規則：`commonValues` 個別 fallback，`schema` 與 `values` whole-field source precedence，不新增 nested merge。
 - 保留所有 current channel ID 與 preset file mapping。
-- 先補正 Phase 0 的 Apple Pay Japan `telephone_number` assertion。
+- Phase 0 的 Apple Pay Japan `telephone_number` assertion 已補入；其補正後 gate 證據仍待記錄。
 - 更新或新增最低必要的 catalog invariant test。
 - Catalog composer 在 seed layer 明確合併 Apple Pay 的 `values`、`payment_order` 與 `collect`，不得使用只合併第一層的 spread，也不得依賴 normalization deep merge。
 - Catalog composer 對每個輸出的 `DepositChannelConfig` 使用 deep clone，避免 sibling variants 共用 schema、values 或 nested object reference。
@@ -461,17 +463,17 @@ Phase 1 完成時，必須滿足以下條件：
 - `git diff --check` 通過。
 - `bun run test:db` 不屬於本階段 gate，因本設計不修改 database 或 migration。
 
-## 驗證紀錄
+## 歷史驗證紀錄
 
-以下驗證已在本設計文件建立前完成。驗證對象是 Phase 0 的測試收斂變更，不是 Phase 1 runtime 重構。
+以下驗證在 `telephone_number` assertion 補正前完成。驗證對象是當時的 Phase 0 測試收斂變更，不是補正後的 assertion，也不是 Phase 1 runtime 重構。
 
 | 命令 | 結果 | 證明內容 |
 | --- | --- | --- |
 | `bun run test:api` | 通過。179 tests pass，0 fail | API 與 backend unit test 沒有因測試收斂而回歸 |
 | `tsc --noEmit` | 通過 | TypeScript 型別檢查通過 |
-| `git diff --check` | 通過 | 目前 diff 沒有 whitespace error |
+| `git diff --check` | 通過 | 當時 diff 沒有 whitespace error |
 
-上述紀錄只證明當時的測試 assertion 通過，不證明 Apple Pay Japan 的 `telephone_number` 已被完整保護。Phase 0 補正與 Phase 1 實作後，必須重新執行 `bun run test:api`、`tsc --noEmit`、`bun run build:api` 與 `git diff --check`。文件更新本身不需要執行 frontend 或 database gate。`bun run test:db` 仍由使用者或 CI 執行。Phase 1 不預期需要該 gate。
+上述紀錄只證明補正前的測試 assertion 通過，不證明 Apple Pay Japan 的 `telephone_number` 已受保護。現有測試程式碼已包含補正後的 assertion，但本文件沒有補正後的測試輸出、日期或 commit。補正後的 `bun run test:api`、`tsc --noEmit`、`bun run build:api` 與 `git diff --check` 證據仍待補；在補上證據前，不得以本節舊結果宣稱該 gate 已通過。`bun run test:db` 不屬於本設計範圍。
 
 ## 已確認、假設與待確認事項
 
@@ -491,27 +493,20 @@ Phase 1 完成時，必須滿足以下條件：
 - Family catalog 只作 seed fallback 與 invariant source。
 - 目前 repo 以外沒有依賴舊 template export，或 Phase 2 會先完成 caller 確認。
 
+### 已決議事項
+
+- Family catalog 放在 `src/deposit/presets.ts`。
+- Catalog invariant test 已加入 `src/deposit/web.test.ts`，涵蓋 family contract 與 sibling variant value isolation。
+
 ### 待確認事項
 
 | 事項 | 是否阻塞 Phase 1 | 預設建議 |
 | --- | --- | --- |
 | `createDepositTemplates`、`createDepositPayload`、`createDepositRequest` 是否有 repo 外 caller | 否。只阻塞 Phase 2 cleanup | Phase 1 不刪除 export。先完成外部 caller audit。 |
-| Family catalog 放在 `src/deposit/presets.ts` 或新的 internal module | 否 | Phase 1 先放在 `src/deposit/presets.ts`。catalog 變大後再抽 module。 |
-| 是否新增一個 catalog invariant test | 否 | Phase 1 必須新增一個。測試 family contract、manifest mapping 與 special override，不測每個地區的完整 flow。 |
 
-## 請求確認
+## 封存與後續工作
 
-請確認是否採用以下 Phase 1 設計：
-
-1. 使用產品家族 base 加上明確 variant override。
-2. 保留所有 channel ID、JSON preset、manifest、API contract 與 UI label。
-3. 只重構 `src/deposit/presets.ts` 的 seed config 組織方式。
-4. 保留 Loki、Google Pay、Apple Pay 的 canonical cases。
-5. 保留 Google Pay Japan 與 Apple Pay Japan 的 special variant cases。
-6. 將 JSON precedence 定義為 partial `commonValues` fallback、whole-field schema precedence 與 whole-field values precedence，不在 Phase 1 新增 nested merge。
-7. 將舊 template path cleanup 延後到獨立 Phase 2。
-
-完成確認後，才開始 Phase 1 的 production code 實作。
+Phase 0／Phase 1 的設計與實作範圍已封存。Phase 2 不屬於本次封存範圍；移除舊 template export 前，仍須完成 repo 外 caller audit 與獨立相容性確認。Apple Pay Japan `telephone_number` assertion 的補正後 gate 證據也需補入本文件，才能作為可追溯的驗證紀錄。
 
 ## 依據來源
 

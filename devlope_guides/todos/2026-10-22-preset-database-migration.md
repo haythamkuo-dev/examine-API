@@ -36,7 +36,7 @@
 - `src/core/createPresetBackedService.ts`
 - `src/server/routes/_shared.ts`
 
-目前共有 45 個 channel JSON 與 3 個 common JSON。資料層存在三種語意層次：feature-level common values、channel-level common values，以及 channel-specific payload values。
+目前後端 channel manifest 定義 96 個 channel JSON：Deposit 88、Payout 4、Subscription 4；另有每個 feature 一份 common JSON，共 3 份。`src/core/presetAudit.ts` 依 `src/core/env.ts` 的 backend channel manifest 產生 audit file list。以上數量是目前 manifest 的統計快照；資料清單與 importer 的來源數量應由 manifest 動態產生，不手動維護，避免新增 channel 後過時。資料層存在三種語意層次：feature-level common values、channel-level common values，以及 channel-specific payload values。
 
 現有 JSON common 檔案與既有 preset writer 會保存 `merchantRef` 或 `merchantReference`；這是本次要移除的 legacy persistence 行為。它們不是 preset，而是 request、preview 與 API payload 產生流程中的 runtime-only 值。既有 JSON 可讀取 legacy 值作為相容輸入，但 Phase 1 起所有 persistence adapter 都不得再寫入此欄位；前端只可作為目前操作的暫存值。
 
@@ -76,6 +76,13 @@ JSONB 欄位必須限制為 JSON object：
 各 JSONB 欄位必須加上 top-level JSON object constraint。初期不建立深層 JSONB index，因目前查詢只需要依 feature 與 channel 定位資料。
 
 預定的實體欄位為：`preset_store.preset_sets(feature, common_values, created_at, updated_at)` 與 `preset_store.preset_channels(feature, channel, channel_common_values, channel_values, created_at, updated_at)`；所有時間欄位由資料庫寫入。`feature` 必須限制為既有三項服務，所有 JSONB 欄位使用 `NOT NULL DEFAULT '{}'::jsonb` 與 top-level object check；foreign key、唯一鍵與 timestamp update 規則由 migration 固定。
+
+### Channel identity 與產品映射責任邊界
+
+- 後端 channel identity 由 `src/core/env.ts` 的 backend manifest 管理；資料列的 `(feature, channel)` 識別與 audit target 以此為準。
+- Deposit family catalog 位於 `src/deposit/presets.ts`，提供 loader 正規化資料時使用的 seed config；它不建立另一套持久化產品 identity。
+- Web 的 upstream、payment product 與 product line 關係由 `web/pages/helper/channelSearchMetadata.ts` 作為搜尋 UI metadata 使用，不匯入 PostgreSQL。
+- 完整產品映射表留在各自的產品設計文件；本文件只固定上述責任邊界與資料庫欄位映射。維持現有 `(feature, channel)` 識別，不新增 Canonical Product ID、Display Name 或 product line 欄位。
 
 ### 欄位映射
 
@@ -285,13 +292,15 @@ POST create
 
 ### Phase 4：Importer、parity 與 readiness report
 
-- 以 canonical projection 將已通過 audit 的 JSON 匯入 PostgreSQL；common 與 channel row 的 mapping 必須可重複執行，且保留 `created_at`／更新 `updated_at` 的明確規則。
+- Importer 以各 feature 現行 JSON loader 正規化後的 persistent projection 為來源，不把原始 JSON 檔直接當成 canonical projection。Deposit 由 `loadDepositPresets` 載入 JSON 並套用 family seed，再依 `normalizeDepositPresets` 的既有規則正規化：common values 由 seed 補缺；每個 channel 的 `schema` 與 `values` 各自採整欄來源優先，JSON 欄位存在時使用整欄 JSON，否則使用整欄 seed，不做深層合併。接著由 `toDepositPersistentProjection` 投影可持久化欄位並沿用 merchant reference 移除規則；`schema` 仍是 code-owned，不寫入資料庫。其他 feature 也使用各自現行 loader 與 persistent projection，不在 importer 重做合併規則。
+- 只寫入資料庫模型負責的欄位：feature common values 對應 `preset_sets.common_values`，channel common values 對應 `preset_channels.channel_common_values`，channel payload values 對應 `preset_channels.channel_values`；`(feature, channel)` identity 取自 backend manifest，時間欄位由資料庫產生。seed catalog 與 Web 搜尋 metadata 不另建資料列或欄位。
 - importer 明確排除 `merchantRef`／`merchantReference` 及其 legacy top-level 值；巢狀 JSON 的固定 `merchant_ref` template 值依現況保留，不把它誤判成 runtime merchant reference。
 - 每次匯入產出 manifest：source file、target row、row count、checksum、`ready`／`deferred`／`invalid` 狀態與錯誤原因。checksum 只比較 persistent projection，merchant reference 另由 API boundary 驗證。
+- Phase 4 必須重新產生目前 HEAD 的 parity 證據，比對 loader 正規化後的 persistent projection 與實際匯入資料。既有 [Loki product-family parity 紀錄](../review/2026-11-17-loki-product-family-variants-parity.md)只比較歷史 commit，且明確不驗證目前 HEAD，不能替代本次匯入 gate。
 - 匯入具 transaction boundary 與 idempotency；匯入前保存 JSON snapshot，匯入後保存 PostgreSQL dump／export。
 - JCB 檔案的 invalid JSON 語法已修復，但在重新完成 audit、import、parity 與資料 owner readiness 確認前，仍不得報告「完整 parity」；其餘資料可先完成 local readiness。
 
-**Phase 4 gate：** importer 可重跑、manifest 可審計、可持久化資料 parity 通過、JCB 修復與 readiness 狀態明確可見，且沒有任何 merchant reference 寫入 DB；尚未進行 production 或 Supabase runtime switch。
+**Phase 4 gate：** importer 可重跑、manifest 可審計、目前 HEAD 的 loader-normalized persistent projection 與匯入資料 parity 通過、JCB 修復與 readiness 狀態明確可見，且沒有任何 merchant reference 寫入 DB；尚未進行 production 或 Supabase runtime switch。
 
 ### Phase 5：本機 runtime cutover
 
@@ -334,7 +343,7 @@ POST create
 
 - 三項服務的 persistent preset projection 已由同一套 canonical schema／migration 表達，local PostgreSQL 與 Supabase migration history 可追蹤且無 drift。
 - `GET defaults`、preview、create 與 preset save 的公開行為符合本設計：merchant reference 不進 defaults／persistence，final value 由 service/domain 在 runner 前決定，caller 不能覆蓋。
-- JSON audit、import manifest 與 parity 證明所有可持久化資料已匯入；JCB files 已修復並完成 readiness 確認，沒有未揭露的 deferred exception。
+- JSON audit、import manifest 與目前 HEAD 的 projection parity 證明所有可持久化資料已匯入；JCB files 已修復並完成 readiness 確認，沒有未揭露的 deferred exception。
 - `created_at`／`updated_at`、optimistic conflict、Bun transaction rollback、DB unavailable、pool close、integration database cleanup 與 no-fallback 行為都有對應證據。
 - local、staging、production 的 cutover 都可由 feature flag 控制；若 PostgreSQL 已有新寫入，rollback 會先 export／backfill 或 forward-fix，不會直接切回過期 JSON。
 - 驗證命令與結果、未執行部分及剩餘風險均記錄在實作交付說明；文件完成本身不代表上述 runtime 已部署。
@@ -394,7 +403,11 @@ POST create
 | [AGENTS.md](../../AGENTS.md) | 專案唯一共用規範、測試／建置／完成 gate、資料 fixture 與 lifecycle 要求 |
 | `src/core/createPresetBackedService.ts`、`src/server/routes/_shared.ts` | 既有 defaults／save／preview／create service flow 與 HTTP dispatch 邊界 |
 | `src/deposit/`、`src/payout/`、`src/subscription/` 的 `presets.ts`、`service.ts`、`web.ts` | 現有 preset mapping、merchant generator、request builder 與 writer 行為 |
+| `src/core/env.ts`、`src/core/presetAudit.ts` | Backend channel manifest 與依 manifest 產生的 audit file list |
+| `src/core/presetStorage.ts`、`src/deposit/presets.ts` | transient merchant reference 清理、Deposit loader seed fallback 與 persistent projection |
+| `web/pages/helper/channelSearchMetadata.ts` | Web upstream／product／product line 搜尋 metadata；不屬於資料庫匯入來源 |
 | `data/{deposit,payout,subscription}` | JSON common／channel shape、shared fields、fixed nested `merchant_ref` 與已修復的 JCB source files |
+| [Loki product-family parity 歷史紀錄](../review/2026-11-17-loki-product-family-variants-parity.md) | 僅作歷史 commit 比對證據，不代表目前 HEAD 的 Phase 4 parity |
 | [Bun SQL official documentation](https://bun.sh/docs/runtime/sql) | Bun native SQL pool、prepared statement、transaction callback rollback、`sql.close()` 行為 |
 | [Supabase database migration documentation](https://supabase.com/docs/guides/local-development/database-migrations) | versioned migration、remote baseline、staging 與 deploy workflow |
 
@@ -404,4 +417,4 @@ POST create
 | --- | --- | --- | --- |
 | JCB-JPY / JCB-USD 的 parity 與 readiness 確認 | 資料 owner | 完整 import parity 與 production readiness | Phase 7 |
 | Supabase 專案是否已有 schema / data | 部署 owner | remote baseline 與 migration 策略 | Phase 6 前 |
-| local／integration migration runner 的維護 owner | Backend owner | migration history、fresh DB 與 CI 可重現性 | Phase 2 |
+| local／integration migration runner 的維護 owner | Backend owner | migration history、fresh DB 與 CI 可重現性 | Phase 4 完成前（最遲 Phase 5 本機 runtime cutover 前） |
