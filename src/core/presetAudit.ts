@@ -83,14 +83,14 @@ const createEntry = async (
       sourceFile: file.relativePath,
       targetRow: file.targetRow,
       status: file.deferred ? 'deferred' : 'ready',
-      ...(file.deferred ? { error: 'JCB data owner decision is pending.' } : {}),
+      ...(file.deferred ? { error: 'Preset data owner decision is pending.' } : {}),
     };
   } catch (error) {
     return {
       feature: file.feature,
       sourceFile: file.relativePath,
       targetRow: file.targetRow,
-      status: file.deferred ? 'deferred' : 'invalid',
+      status: 'invalid',
       error: error instanceof Error ? error.message : String(error),
     };
   }

@@ -3,17 +3,40 @@ import { auditPresetData } from './presetAudit';
 import { DEPOSIT_CHANNEL_MANIFEST, PAYOUT_CHANNEL_MANIFEST, SUBSCRIPTION_CHANNEL_MANIFEST } from './env';
 
 describe('preset audit', () => {
-  test('reports known JCB sources as deferred instead of hiding their parse failure', async () => {
+  test('reports valid JCB sources as ready and malformed JCB sources as invalid', async () => {
     expect.hasAssertions();
     const manifests = [
       ...DEPOSIT_CHANNEL_MANIFEST,
       ...PAYOUT_CHANNEL_MANIFEST,
       ...SUBSCRIPTION_CHANNEL_MANIFEST,
     ];
-    const deferredCount = manifests.filter((entry) => entry.deferred === true).length;
     const commonPresetFileCount = 3;
 
-    const report = await auditPresetData({
+    const validReport = await auditPresetData({
+      dataDirPath: '/tmp/examine-api-audit',
+      readFileText: async () => '{}',
+    });
+
+    expect(validReport.summary).toEqual({
+      ready: commonPresetFileCount + manifests.length,
+      deferred: 0,
+      invalid: 0,
+    });
+    expect(validReport.complete).toBe(true);
+    expect(validReport.entries.filter((entry) => entry.sourceFile.includes('JCB-'))).toEqual([
+      expect.objectContaining({
+        sourceFile: 'deposit/channels/JCB-USD.json',
+        targetRow: 'preset_channels:deposit:JCB-USD',
+        status: 'ready',
+      }),
+      expect.objectContaining({
+        sourceFile: 'deposit/channels/JCB-JPY.json',
+        targetRow: 'preset_channels:deposit:JCB-JPY',
+        status: 'ready',
+      }),
+    ]);
+
+    const invalidReport = await auditPresetData({
       dataDirPath: '/tmp/examine-api-audit',
       readFileText: async (filePath) => {
         if (filePath.endsWith('JCB-JPY.json') || filePath.endsWith('JCB-USD.json')) {
@@ -24,22 +47,24 @@ describe('preset audit', () => {
       },
     });
 
-    expect(report.summary).toEqual({
-      ready: commonPresetFileCount + manifests.length - deferredCount,
-      deferred: deferredCount,
-      invalid: 0,
+    expect(invalidReport.summary).toEqual({
+      ready: commonPresetFileCount + manifests.length - 2,
+      deferred: 0,
+      invalid: 2,
     });
-    expect(report.complete).toBe(false);
-    expect(report.entries.filter((entry) => entry.status === 'deferred')).toEqual([
+    expect(invalidReport.complete).toBe(false);
+    expect(invalidReport.entries.filter((entry) => entry.sourceFile.includes('JCB-'))).toEqual([
       expect.objectContaining({
         sourceFile: 'deposit/channels/JCB-USD.json',
         targetRow: 'preset_channels:deposit:JCB-USD',
-        status: 'deferred',
+        status: 'invalid',
+        error: 'JSON Parse error: Expected }',
       }),
       expect.objectContaining({
         sourceFile: 'deposit/channels/JCB-JPY.json',
         targetRow: 'preset_channels:deposit:JCB-JPY',
-        status: 'deferred',
+        status: 'invalid',
+        error: 'JSON Parse error: Expected }',
       }),
     ]);
   });

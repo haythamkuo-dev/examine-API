@@ -33,13 +33,17 @@ describe('backend channel manifests', () => {
     expectManifestParity(SUBSCRIPTION_CHANNEL_MANIFEST, SUBSCRIPTION_CHANNELS, 'subscription');
   });
 
-  test('keep one default channel and explicitly mark deferred sources', () => {
+  test('keep one default channel and mark confirmed JCB channels ready', () => {
     expect(DEPOSIT_CHANNEL_MANIFEST.filter((entry) => entry.default)).toHaveLength(1);
     expect(PAYOUT_CHANNEL_MANIFEST.filter((entry) => entry.default)).toHaveLength(1);
     expect(SUBSCRIPTION_CHANNEL_MANIFEST.filter((entry) => entry.default)).toHaveLength(1);
-    expect(DEPOSIT_CHANNEL_MANIFEST.filter((entry) => entry.deferred).map(({ channel }) => channel)).toEqual([
-      'JCB-USD',
-      'JCB-JPY',
+    expect(
+      DEPOSIT_CHANNEL_MANIFEST
+        .filter(({ channel }) => channel === 'JCB-USD' || channel === 'JCB-JPY')
+        .map(({ channel, deferred }) => ({ channel, deferred: deferred === true })),
+    ).toEqual([
+      { channel: 'JCB-USD', deferred: false },
+      { channel: 'JCB-JPY', deferred: false },
     ]);
   });
 

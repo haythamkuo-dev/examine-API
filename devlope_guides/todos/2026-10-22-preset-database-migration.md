@@ -24,7 +24,7 @@
 - 不把 API key、sign key、merchant token 或其他 secret 寫入資料庫。
 - 不把三項服務的動態 `merchantRef`／`merchantReference` 值寫入資料庫；這些值由 runtime 產生。
 - 不在本機前置條件中處理 Supabase 專案現有資料與 schema 狀態。
-- JCB JSON 語法已於本分支提前修復；Phase 7 仍需完成全量 audit、import、parity 與 data owner readiness 確認。
+- JCB JSON 語法已於本分支提前修復；JCB 品類本身不構成 `deferred` 條件。Phase 7 仍需完成全量 audit、import 與 parity；只有 audit 明確列出需 owner 決策的個別資料列時，才需確認該列 readiness。
 - 不重寫既有 API route path 或上游 payload key；僅調整 merchant reference 的輸入／defaults response 語意，並可增加不含業務資料的 `presetMeta.updatedAt` concurrency metadata；不在 route handler 內加入資料庫業務邏輯。
 
 ## 現況與已知資料風險
@@ -46,11 +46,10 @@
 - `data/deposit/channels/JCB-JPY.json`
 - `data/deposit/channels/JCB-USD.json`
 
-這兩個檔案的語法修復已提前完成，不再列為 invalid JSON；資料 readiness 仍依 migration phase 的 audit、parity 與 owner 確認判定：
+這兩個檔案的語法修復已提前完成，不再列為 invalid JSON。Readiness 依每個資料列的 audit 結果判定，不依 channel 名稱或 JCB 品類判定：有效 JSON 預設為 `ready`；只有個別資料列明確標記為等待 owner 決策時才是 `deferred`；JSON 讀取、解析或 top-level object 驗證失敗一律是 `invalid`，不可用 `deferred` 隱藏格式錯誤。目前 audit 將 JCB-USD 與 JCB-JPY 的有效 JSON 列為 `ready`。
 
 - audit 與 migration 設計仍必須列出這兩個檔案的來源、target row 與驗證狀態，不能把語法修復誤當成成功匯入。
-- 最終驗收前仍必須重新執行完整資料 parity，並由資料 owner 確認內容與 readiness。
-- 在上述完成前，不宣稱三個功能的資料已達到完整 parity。
+- 最終驗收前仍必須重新執行完整資料 parity；資料 owner 只需確認 audit 明確列為 `deferred` 的資料列，不因資料列屬於 JCB 而額外要求確認。
 
 ## 設計結論
 
@@ -265,7 +264,7 @@ POST create
 - `GET defaults` 不返回 runtime-only merchant 欄位；缺少的可持久化欄位仍依現行 code-owned defaults／preset contract 補齊。
 - validator 接受沒有 merchant 欄位的 request；legacy 同名欄位不可作為 final value。前端只建立目前操作的 in-memory candidate，不使用 `sessionStorage` 或其他持久化 draft。
 - 將現有 route 的 `generateMerchantRef` callback 與 request builder 內的 merchant sanitize／fallback 降為轉送或相容處理；route、web form builder 不決定商業值，值產生、重用／重生與 final assignment 統一由 feature service／domain request builder 負責。
-- 建立全量 data audit，對無效 JSON 輸出可追蹤的 `invalid`／`deferred` 狀態；JCB 修復後仍須保留來源、target row 與驗證狀態，不默默跳過。
+- 建立全量 data audit，對無效 JSON 輸出可追蹤的 `invalid` 狀態；`deferred` 只表示有效來源中明確等待 owner 決策的個別資料列。JCB 修復後仍須保留來源、target row 與驗證狀態，但不得因 JCB 名稱而預設為 `deferred`。
 
 **Phase 1 gate：已通過。** JSON adapter round-trip、defaults merchant omission、save 不持久化 merchant、audit report 與既有 API boundary 測試均已完成；Phase 1 不接 PostgreSQL，也不切換 runtime。後續 AI 應將 Phase 1 視為已完成前置條件，除非發現回歸或收到明確的重新驗證要求。
 
@@ -302,14 +301,14 @@ POST create
 - Importer 的適用範圍是單一明確 target database。每次執行都必須記錄 target identity 與 cutover state。`pre-cutover` target 可依 frozen JSON projection 執行 reconciliation：相同 row 為 no-op，不一致 row 在保存執行前 snapshot 後於單一 transaction 更新。`runtime` target 只允許 additive import：缺少的 row 可新增，相同 row 為 no-op；既有 row 若與 source 不一致，記錄 `conflict` 並跳過，等待 owner 明確處理，不得由 importer 更新或刪除。限制依每個 target database 自己的 cutover state 判定，不依全域 phase 編號推定。
 - Phase 4 必須重新產生目前 HEAD 的 parity 證據，比對 loader 正規化後的 persistent projection 與實際匯入資料。既有 [Loki product-family parity 紀錄](../review/2026-11-17-loki-product-family-variants-parity.md)只比較歷史 commit，且明確不驗證目前 HEAD，不能替代本次匯入 gate。
 - 匯入具 transaction boundary 與 idempotency；每次匯入執行前保存 JSON source snapshot 與 PostgreSQL target snapshot／export，匯入後保存 manifest 與 PostgreSQL dump／export。
-- JCB 檔案的 invalid JSON 語法已修復，但在重新完成 audit、import、parity 與資料 owner readiness 確認前，仍不得報告「完整 parity」；其餘資料可先完成 local readiness。
+- JCB 檔案的 invalid JSON 語法已修復。JCB-USD 與 JCB-JPY 的有效來源依一般規則列為 `ready`；未來新增的 JCB channel 也依個別 audit 結果判定，不得因 JCB 品類沿用 `deferred`。若任何資料列明確列為 `deferred`，須追蹤其來源與 target row，並在宣稱完整 readiness 前取得該列的 owner 決策；JSON 格式錯誤則列為 `invalid`。
 
 **Phase 4 gate：** importer 可重跑；相同 projection 重跑為 no-op；不一致 rows 的執行前 snapshot、manifest 差異與 transaction 更新均可審計；目前 HEAD 的 loader-normalized persistent projection 與匯入資料 parity 通過；JCB 修復與 readiness 狀態明確可見；沒有任何 merchant reference 寫入 DB。此 gate 不代表任何 runtime cutover 已完成。
 
 ### Phase 5：本機 runtime cutover
 
 - 以 `PRESET_STORAGE_DRIVER=json|postgres` 控制 adapter；預設仍為 `json`，切換需顯式設定。
-- local preflight 必須確認 migration、import manifest、DB connectivity 與 parity report。JCB 在重新完成 readiness 確認前，只能在明確的 non-production local gate 下允許切換，且報告仍標記為 incomplete；staging／production 不接受未完成的 readiness。
+- local preflight 必須確認 migration、import manifest、DB connectivity 與 parity report。若存在明確列出的 `deferred` 資料列，只能在明確的 non-production local gate 下切換，且報告仍標記為 incomplete；`invalid` source 必須先修復。staging／production 不接受未解決的 readiness 項目；JCB 品類不另設 deferred 規則。
 - 本機切換後 PostgreSQL 是唯一 runtime source of truth；不得 per-channel 靜默 fallback 到 JSON。JSON 保留為 read-only export／fixture 與明確 rollback source。
 - 驗證 `GET defaults`、save、preview、create、merchant-ref generation、前端 transient candidate、final upstream payload 與 DB 不保存 merchant reference。
 - **Target database／cutover state：** local PostgreSQL；切換前記錄為 `pre-cutover`，Phase 5 gate 通過並切換後記錄為 `runtime`。此後 importer 對此 target 僅可新增缺少的 rows；既有相同 row no-op，內容不同則記錄 conflict 並停止該 row 的匯入，不得以 JSON 更新或刪除該 row。此狀態不代表其他 remote target 已切換。
@@ -326,17 +325,17 @@ POST create
 - 執行 staging import、manifest、parity、API smoke test 與 rollback rehearsal；只連 server-side credential，不把 service credential 或 DB URL 放入前端。
 - staging 僅驗證部署與行為，不視為 production cutover 授權。
 
-**Phase 6 gate：** remote migration history、schema security、明確的 import source／target identity 與 checksum、data parity、merchant boundary、DB lifecycle 與 staging rollback rehearsal 通過；JCB readiness 未完成時不得進入 production acceptance。
+**Phase 6 gate：** remote migration history、schema security、明確的 import source／target identity 與 checksum、data parity、merchant boundary、DB lifecycle 與 staging rollback rehearsal 通過；任何明確列出的 deferred readiness 項目未解決時，不得進入 production acceptance。JCB channel 依一般規則判定。
 
 ### Phase 7：最終驗收與切換決策
 
-- 重新執行兩個 JCB JSON 的全量 audit、import、parity 與 manifest review，並由資料 owner 確認內容與 readiness。
+- 重新執行所有 JSON source 的全量 audit、import、parity 與 manifest review；只有目前 audit 明確列為 `deferred` 的資料列需要資料 owner 確認。JCB channel 依一般規則判定，不因品類要求額外確認。
 - 驗證三項服務的 defaults、save、preview、create、merchant-ref generation 與第三方 request final value；確認 caller 同名欄位不能覆蓋 domain/service 決定的值。
 - 驗證 `created_at` immutable、`updated_at` optimistic conflict、transaction rollback、DB unavailable、pool close、disposable test DB cleanup 與 no-fallback 行為。
 - 完成 JSON→PostgreSQL 與 PostgreSQL→JSON 的 rollback rehearsal；確認切換後寫入不會因直接切回舊 JSON 而遺失。
 - 產出 go／no-go checklist；未通過不得進入 production。
 
-**Phase 7 gate：** JCB readiness 已確認、全量 parity 通過、security／lifecycle／rollback 證據完整，並取得 production cutover 核准。
+**Phase 7 gate：** 全量 parity 通過、所有 source readiness 均已確認且沒有未解決的 `deferred`／`invalid` 項目、security／lifecycle／rollback 證據完整，並取得 production cutover 核准。
 
 ### Phase 8：Production cutover 與 JSON runtime 退場
 
@@ -354,7 +353,7 @@ POST create
 
 - 三項服務的 persistent preset projection 已由同一套 canonical schema／migration 表達，local PostgreSQL 與 Supabase migration history 可追蹤且無 drift。
 - `GET defaults`、preview、create 與 preset save 的公開行為符合本設計：merchant reference 不進 defaults／persistence，final value 由 service/domain 在 runner 前決定，caller 不能覆蓋。
-- JSON audit、import manifest 與目前 HEAD 的 projection parity 證明所有可持久化資料已匯入；JCB files 已修復並完成 readiness 確認，沒有未揭露的 deferred exception。
+- JSON audit、import manifest 與目前 HEAD 的 projection parity 證明所有可持久化資料已匯入；所有 source readiness 均有明確結果，沒有未揭露或未解決的 deferred exception。JCB channel 不因品類被預設為 deferred。
 - `created_at`／`updated_at`、optimistic conflict、Bun transaction rollback、DB unavailable、pool close、integration database cleanup 與 no-fallback 行為都有對應證據。
 - local、staging、production 的 cutover 都可由 feature flag 控制；若 PostgreSQL 已有新寫入，rollback 會先 export／backfill 或 forward-fix，不會直接切回過期 JSON。
 - 驗證命令與結果、未執行部分及剩餘風險均記錄在實作交付說明；文件完成本身不代表上述 runtime 已部署。
@@ -380,7 +379,7 @@ POST create
 | transaction 部分寫入 | Bun SQL transaction callback throw／reject 後 common 與 channel 都未提交的 rollback test | repository integration |
 | concurrent save 靜默覆蓋（含多個 cloud instances／pool） | 兩個獨立 SQL pool 讀取同一 snapshot；一方 save 成功，另一方以 stale `updated_at` save 時回傳 conflict 且所有受影響 row rollback；成功更新只改 `updated_at`、保留 `created_at` | repository integration |
 | DB 故障被靜默 fallback | DB unavailable response test | API route |
-| JCB 或其他 JSON 解析錯誤被吞掉 | data audit／importer manifest 保留 `invalid`／`deferred` 原因，readiness 不可誤報 complete | import boundary |
+| JSON 解析錯誤被 `deferred` 狀態遮蔽，或因 JCB 品類誤標 readiness | valid source 才可依個別 owner hold 標記 `deferred`；讀取、解析、object shape 失敗一律標記 `invalid`；JCB 不因品類預設 deferred | import boundary |
 | `pix_brl` amount 持久化語意改變 | special channel persistence test | preset |
 | migration owner／remote history drift | local fresh DB、integration migration history、Supabase dry-run／staging push | deployment |
 | importer 來源不明／過期，或 cutover 後以 JSON 覆寫 runtime PostgreSQL | pre-cutover 不一致 row 先保存執行前 snapshot、記錄 source／target identity、checksum 與差異，再以單一 transaction 更新；runtime target 只新增缺少 rows，相同 row no-op，既有差異 row 記 conflict 並不寫入 | importer + repository integration + deployment gate |
@@ -393,7 +392,7 @@ POST create
 - DB integration gate：檢查 `bun --version >= 1.4.3`、`INTEGRATION_DATABASE_URL` 與 runtime `DATABASE_URL` 分離、migration history、`SELECT 1`、transaction rollback、`updated_at` conflict、`sql.close()`、固定 `preset_store` schema reset 與 disposable database cleanup。
 - 若新增資料夾或 migration 目錄：`bun run structure` 並確認 `structure.md`。
 - Supabase migration：local fresh database、migration history、dry-run、staging parity；production push 需人工核准。
-- Phase 7 最終驗收：JCB readiness 確認、全量 JSON audit、可持久化資料 parity、runtime merchant reference 產生結果、DB export／rollback 演練。
+- Phase 7 最終驗收：全量 JSON audit、所有明確 deferred 項目的 owner 決策、可持久化資料 parity、runtime merchant reference 產生結果、DB export／rollback 演練。
 - Phase 8 production：backup、verified import、cutover smoke test、監控與 rollback window；不得以未執行的測試宣稱完成。
 
 ## 適用的設計參考章節
@@ -428,6 +427,6 @@ POST create
 
 | 事項 | Owner | 影響 | 處理時機 |
 | --- | --- | --- | --- |
-| JCB-JPY / JCB-USD 的 parity 與 readiness 確認 | 資料 owner | 完整 import parity 與 production readiness | Phase 7 |
+| Phase 7 audit 中明確列出的 deferred 資料列（若有） | 對應資料 owner | 完整 import parity 與 production readiness；JCB 品類不自動列入此項 | Phase 7 |
 | Supabase 專案是否已有 schema / data | 部署 owner | remote baseline 與 migration 策略 | Phase 6 前 |
 | local／integration migration runner 的維護 owner | Backend owner | migration history、fresh DB 與 CI 可重現性 | Phase 4 完成前（最遲 Phase 5 本機 runtime cutover 前） |
