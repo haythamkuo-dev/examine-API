@@ -1162,6 +1162,22 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
+  affirm_usd: {
+    commonValues: {
+      productNo: 'DEP-GENERAL-AFFIRM-USD',
+      amount: '50.00',
+      currencyCode: 'USD',
+    },
+    schema: clone(SKRILL_SCHEMA),
+    values: {
+      payment_order: {
+        collect: {
+          shopper_email: 'payer@example.com',
+          holder_name: 'Jane Doe',
+        },
+      },
+    },
+  },
   th_rabbit_linepay: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-RABBITLINEPAY-THB',

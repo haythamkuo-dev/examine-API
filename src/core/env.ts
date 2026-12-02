@@ -75,6 +75,7 @@ export const DEPOSIT_CHANNEL_MANIFEST = [
   createChannelManifestEntry('deposit', 'co_pse', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'co_pse_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'skrill_usd', { tokenKey: MerchantTokenKey.Normal }),
+  createChannelManifestEntry('deposit', 'affirm_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'th_rabbit_linepay', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'th_rabbit_linepay_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'th_rabbit_linepay_usd2', { tokenKey: MerchantTokenKey.Normal }),

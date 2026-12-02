@@ -15,6 +15,7 @@ export const DEPOSIT_CHANNEL_LABELS: Partial<Record<DepositChannel, string>> = {
   co_pse: '哥倫比亞pse',
   co_pse_usd: 'pse-single-USD',
   skrill_usd: 'skrill-USD',
+  affirm_usd: 'Affirm-USD',
   th_rabbit_linepay: '泰國linepay',
   th_rabbit_linepay_usd: '泰國linepay-USD',
   th_rabbit_linepay_usd2: '泰國linepay-USD2',

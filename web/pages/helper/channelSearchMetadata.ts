@@ -13,6 +13,7 @@ export type ProductLineId = 'loki';
 
 /** Stable identifiers for payment products approved in the channel search design. */
 export type PaymentProductId =
+  | 'affirm'
   | 'alipay'
   | 'wechat'
   | 'upop'
@@ -272,6 +273,10 @@ export const depositChannelSearchMetadata = createChannelSearchRegistry([
   {
     channels: ['skrill_usd'],
     relation: createRelation('futurepay', 'Futurepay', 'skrill', 'Skrill'),
+  },
+  {
+    channels: ['affirm_usd'],
+    relation: createRelation('futurepay', 'Futurepay', 'affirm', 'Affirm'),
   },
   {
     channels: ['duitnowqr_usd'],

@@ -291,6 +291,17 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
+  affirm_usd: {
+    product_no: 'DEP-GENERAL-AFFIRM-USD',
+    amount: { amount: '50.00', currency_code: 'USD' },
+    return_url: env.callbackUrlDeposit,
+    payment_order: {
+      collect: {
+        shopper_email: 'payer@example.com',
+        holder_name: 'Jane Doe',
+      },
+    },
+  },
   th_rabbit_linepay: {
     product_no: 'DEP-SINGLEPAYMENT-RABBITLINEPAY-THB',
     amount: { amount: '100.00', currency_code: 'THB' },
