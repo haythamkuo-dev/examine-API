@@ -28,6 +28,12 @@ import {
   reconcilePostgresPresetImport,
 } from './postgresPresetStorage';
 import type { PresetImportSourceRow } from './presetImport';
+import {
+  PresetStorageNotFoundError,
+  type PersistentPresetChannelProjection,
+  type PersistentPresetProjection,
+  type PresetFeature,
+} from './presetStorage';
 
 const describeIntegration = process.env.INTEGRATION_DATABASE_URL ? describe : describe.skip;
 
@@ -48,6 +54,27 @@ const expectDatabaseOperationToReject = async (operation: Promise<unknown>): Pro
   }
 
   expect(rejected).toBe(true);
+};
+
+const insertPresetProjection = async <Channel extends string>(
+  client: SQL,
+  feature: PresetFeature,
+  projection: PersistentPresetProjection<Channel>,
+): Promise<void> => {
+  await client.unsafe(
+    'insert into preset_store.preset_sets (feature, common_values) values ($1, $2::jsonb)',
+    [feature, projection.commonValues],
+  );
+
+  const channelEntries = Object.entries(projection.channels) as Array<
+    [Channel, PersistentPresetChannelProjection]
+  >;
+  for (const [channel, values] of channelEntries) {
+    await client.unsafe(
+      'insert into preset_store.preset_channels (feature, channel, channel_common_values, channel_values) values ($1, $2, $3::jsonb, $4::jsonb)',
+      [feature, channel, values.channelCommonValues, values.channelValues],
+    );
+  }
 };
 
 describeIntegration('PostgreSQL migration lifecycle', () => {
@@ -163,7 +190,7 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     );
   });
 
-  test('reads and saves a persistent projection with row timestamps', async () => {
+  test('rejects a missing feature row or an incomplete channel projection', async () => {
     expect.hasAssertions();
     expect(database).not.toBeNull();
     if (!database) {
@@ -173,11 +200,16 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     const repository = createPostgresPresetRepository({
       client: database.sql,
       feature: 'deposit',
-      channels: ['primary'] as const,
+      channels: ['primary', 'secondary'] as const,
     });
-    const initial = await repository.load();
+    const missingFeatureError = await repository.load().catch((error: unknown) => error);
+    expect(missingFeatureError).toBeInstanceOf(PresetStorageNotFoundError);
+    expect(missingFeatureError).toMatchObject({
+      kind: 'not_found',
+      resource: 'preset_sets:deposit',
+    });
 
-    expect(initial.projection).toEqual({
+    await insertPresetProjection(database.sql, 'deposit', {
       commonValues: {},
       channels: {
         primary: {
@@ -186,8 +218,42 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
         },
       },
     });
-    expect(initial.timestamps.feature).toBeNull();
-    expect(initial.timestamps.channels.primary).toBeNull();
+    const missingChannelError = await repository.load().catch((error: unknown) => error);
+    expect(missingChannelError).toBeInstanceOf(PresetStorageNotFoundError);
+    expect(missingChannelError).toMatchObject({
+      kind: 'not_found',
+      resource: 'preset_channels:deposit:secondary',
+    });
+  });
+
+  test('loads a complete projection and saves it with row timestamps', async () => {
+    expect.hasAssertions();
+    expect(database).not.toBeNull();
+    if (!database) {
+      throw new Error('Integration database was not initialized.');
+    }
+
+    await insertPresetProjection(database.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/original' },
+      channels: {
+        primary: {
+          channelCommonValues: { productNo: 'DEP-PRIMARY-USD' },
+          channelValues: { payment_order: { merchant_ref: 'fixed-provider-template' } },
+        },
+      },
+    });
+
+    const repository = createPostgresPresetRepository({
+      client: database.sql,
+      feature: 'deposit',
+      channels: ['primary'] as const,
+    });
+    const initial = await repository.load();
+    const featureUpdatedAt = initial.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = initial.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
 
     const saved = await repository.save({
       channel: 'primary',
@@ -210,8 +276,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       },
       expected: {
         channel: 'primary',
-        featureUpdatedAt: null,
-        channelUpdatedAt: null,
+        featureUpdatedAt,
+        channelUpdatedAt,
       },
     });
 
@@ -225,6 +291,103 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     expect(saved.timestamps.channels.primary).not.toBeNull();
   });
 
+  test('does not save when an expected channel row disappears after load', async () => {
+    expect.hasAssertions();
+    expect(database).not.toBeNull();
+    if (!database) {
+      throw new Error('Integration database was not initialized.');
+    }
+
+    type TestChannel = 'primary' | 'secondary';
+    type TestInput = { returnUrl: string };
+    type TestProjection = PersistentPresetProjection<TestChannel>;
+    const initialProjection: TestProjection = {
+      commonValues: { returnUrl: 'https://merchant.example/original' },
+      channels: {
+        primary: { channelCommonValues: {}, channelValues: { value: 'primary' } },
+        secondary: { channelCommonValues: {}, channelValues: { value: 'secondary' } },
+      },
+    };
+    await insertPresetProjection(database.sql, 'deposit', initialProjection);
+
+    const storage = createPostgresPresetStorage<TestChannel, TestInput, TestProjection>({
+      client: database.sql,
+      feature: 'deposit',
+      channels: ['primary', 'secondary'],
+      fromPersistentProjection: (projection) => projection,
+      applyInput: (current, input) => ({
+        ...current,
+        commonValues: { ...current.commonValues, returnUrl: input.returnUrl },
+      }),
+      toPersistentProjection: (projection) => projection,
+    });
+    const initial = await storage.load();
+    const featureUpdatedAt = initial.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = initial.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
+
+    await database.sql.unsafe(
+      'delete from preset_store.preset_channels where feature = $1 and channel = $2',
+      ['deposit', 'secondary'],
+    );
+    await expect(
+      storage.save({
+        channel: 'primary',
+        values: { returnUrl: 'https://merchant.example/should-not-save' },
+        expected: { channel: 'primary', featureUpdatedAt, channelUpdatedAt },
+      }),
+    ).rejects.toBeInstanceOf(PresetStorageNotFoundError);
+
+    const rows = await database.sql.unsafe<{ common_values: Record<string, unknown> }[]>(
+      'select common_values from preset_store.preset_sets where feature = $1',
+      ['deposit'],
+    );
+    expect(rows[0]?.common_values).toEqual(initialProjection.commonValues);
+  });
+
+  test('rejects repository saves without existing row timestamps and creates no rows', async () => {
+    expect.hasAssertions();
+    expect(database).not.toBeNull();
+    if (!database) {
+      throw new Error('Integration database was not initialized.');
+    }
+
+    const repository = createPostgresPresetRepository({
+      client: database.sql,
+      feature: 'deposit',
+      channels: ['primary'] as const,
+    });
+    await expect(
+      repository.save({
+        channel: 'primary',
+        projection: {
+          commonValues: { returnUrl: 'https://merchant.example/return' },
+          channels: {
+            primary: {
+              channelCommonValues: { productNo: 'DEP-PRIMARY-USD' },
+              channelValues: { value: 'saved' },
+            },
+          },
+        },
+        expected: {
+          channel: 'primary',
+          featureUpdatedAt: null,
+          channelUpdatedAt: null,
+        },
+      }),
+    ).rejects.toBeInstanceOf(PresetStorageDataError);
+
+    const rows = await database.sql.unsafe<{ row_count: string }[]>(
+      `select (
+         (select count(*) from preset_store.preset_sets) +
+         (select count(*) from preset_store.preset_channels)
+       )::text as row_count`,
+    );
+    expect(Number(rows[0]?.row_count)).toBe(0);
+  });
+
   test('returns the committed save snapshot without a post-commit reload', async () => {
     expect.hasAssertions();
     expect(database).not.toBeNull();
@@ -232,6 +395,25 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       throw new Error('Integration database was not initialized.');
     }
     const initializedDatabase = database;
+    await insertPresetProjection(initializedDatabase.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/original' },
+      channels: {
+        primary: {
+          channelCommonValues: { productNo: 'DEP-PRIMARY-USD' },
+          channelValues: { payment_order: { merchant_ref: 'fixed-provider-template' } },
+        },
+      },
+    });
+    const initial = await createPostgresPresetRepository({
+      client: initializedDatabase.sql,
+      feature: 'deposit',
+      channels: ['primary'] as const,
+    }).load();
+    const featureUpdatedAt = initial.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = initial.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
 
     let beginCalls = 0;
     const unavailableAfterCommitClient = {
@@ -273,8 +455,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       },
       expected: {
         channel: 'primary',
-        featureUpdatedAt: null,
-        channelUpdatedAt: null,
+        featureUpdatedAt,
+        channelUpdatedAt,
       },
     });
 
@@ -412,24 +594,21 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       feature: 'deposit',
       channels: ['primary'] as const,
     });
-    const first = await repository.save({
-      channel: 'primary',
-      projection: {
-        commonValues: { returnUrl: 'https://merchant.example/first' },
-        channels: {
-          primary: {
-            channelCommonValues: {},
-            channelValues: { productNo: 'FIRST' },
-          },
+    await insertPresetProjection(database.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/first' },
+      channels: {
+        primary: {
+          channelCommonValues: {},
+          channelValues: { productNo: 'FIRST' },
         },
-      },
-      expected: {
-        channel: 'primary',
-        featureUpdatedAt: null,
-        channelUpdatedAt: null,
       },
     });
     const staleSnapshot = await repository.load();
+    const staleFeatureUpdatedAt = staleSnapshot.timestamps.feature?.updatedAt;
+    const staleChannelUpdatedAt = staleSnapshot.timestamps.channels.primary?.updatedAt;
+    if (!staleFeatureUpdatedAt || !staleChannelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
 
     const latest = await repository.save({
       channel: 'primary',
@@ -444,8 +623,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       },
       expected: {
         channel: 'primary',
-        featureUpdatedAt: first.timestamps.feature?.updatedAt || null,
-        channelUpdatedAt: first.timestamps.channels.primary?.updatedAt || null,
+        featureUpdatedAt: staleFeatureUpdatedAt,
+        channelUpdatedAt: staleChannelUpdatedAt,
       },
     });
 
@@ -463,8 +642,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
         },
         expected: {
           channel: 'primary',
-          featureUpdatedAt: staleSnapshot.timestamps.feature?.updatedAt || null,
-          channelUpdatedAt: staleSnapshot.timestamps.channels.primary?.updatedAt || null,
+          featureUpdatedAt: staleFeatureUpdatedAt,
+          channelUpdatedAt: staleChannelUpdatedAt,
         },
       }),
     ).rejects.toBeInstanceOf(PresetStorageConflictError);
@@ -488,23 +667,26 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       feature: 'deposit',
       channels: ['primary'] as const,
     });
-    const current = await repository.save({
-      channel: 'primary',
-      projection: {
-        commonValues: { returnUrl: 'https://merchant.example/original' },
-        channels: {
-          primary: {
-            channelCommonValues: {},
-            channelValues: { productNo: 'ORIGINAL' },
-          },
+    await insertPresetProjection(database.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/original' },
+      channels: {
+        primary: {
+          channelCommonValues: {},
+          channelValues: { productNo: 'ORIGINAL' },
         },
       },
-      expected: {
-        channel: 'primary',
-        featureUpdatedAt: null,
-        channelUpdatedAt: null,
-      },
     });
+    const current = await repository.load();
+    const featureUpdatedAt = current.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = current.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    await database.sql.unsafe(
+      'update preset_store.preset_channels set channel_values = $1::jsonb where feature = $2 and channel = $3',
+      [{ productNo: 'CONCURRENT' }, 'deposit', 'primary'],
+    );
 
     await expect(
       repository.save({
@@ -520,14 +702,17 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
         },
         expected: {
           channel: 'primary',
-          featureUpdatedAt: current.timestamps.feature?.updatedAt || null,
-          channelUpdatedAt: null,
+          featureUpdatedAt,
+          channelUpdatedAt,
         },
       }),
     ).rejects.toBeInstanceOf(PresetStorageConflictError);
 
     const afterRollback = await repository.load();
-    expect(afterRollback.projection).toEqual(current.projection);
+    expect(afterRollback.projection.commonValues).toEqual(current.projection.commonValues);
+    expect(afterRollback.projection.channels.primary.channelValues).toEqual({
+      productNo: 'CONCURRENT',
+    });
     expect(afterRollback.timestamps.feature?.updatedAt).toBe(
       current.timestamps.feature?.updatedAt,
     );
@@ -551,29 +736,35 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       channels: { primary: { value: string } };
     };
 
+    await insertPresetProjection(database.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/initial' },
+      channels: {
+        primary: {
+          channelCommonValues: {},
+          channelValues: {
+            payment_order: { merchant_ref: 'fixed-template' },
+            value: 'initial',
+          },
+        },
+      },
+    });
+
     const storage = createPostgresPresetStorage<TestChannel, TestValues, TestPresets>({
       client: database.sql,
       feature: 'deposit',
       channels: ['primary'],
-      loadSeed: async () => ({
-        common: { values: { returnUrl: 'https://merchant.example/seed' } },
-        channels: { primary: { value: 'seed' } },
-      }),
-      fromPersistentProjection: (projection, seed) => ({
-        common: {
-          values: {
-            ...seed.common.values,
-            ...(projection.commonValues as { returnUrl?: string }),
-          },
-        },
-        channels: {
-          primary: {
-            value: String(
-              projection.channels.primary.channelValues.value || seed.channels.primary.value,
-            ),
-          },
-        },
-      }),
+      fromPersistentProjection: (projection) => {
+        const returnUrl = projection.commonValues.returnUrl;
+        const value = projection.channels.primary.channelValues.value;
+        if (typeof returnUrl !== 'string' || typeof value !== 'string') {
+          throw new PresetStorageDataError('The persisted primary preset is incomplete.');
+        }
+
+        return {
+          common: { values: { returnUrl } },
+          channels: { primary: { value } },
+        };
+      },
       applyInput: (current, input) => ({
         common: {
           values: {
@@ -607,6 +798,11 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     });
 
     const initial = await storage.load();
+    const featureUpdatedAt = initial.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = initial.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
     const missingExpectedInput = {
       channel: 'primary' as const,
       values: {
@@ -628,8 +824,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       },
       expected: {
         channel: 'primary',
-        featureUpdatedAt: initial.timestamps.feature?.updatedAt || null,
-        channelUpdatedAt: initial.timestamps.channels.primary?.updatedAt || null,
+        featureUpdatedAt,
+        channelUpdatedAt,
       },
     });
 
@@ -651,6 +847,10 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
 
     const env = getCliEnv(process.env);
     const makeId = (prefix: string): string => `${prefix}integration-test`;
+    const schemaTemplate = createSeedDepositPresets(env, makeId);
+    const initialProjection = toDepositPersistentProjection(schemaTemplate);
+    await insertPresetProjection(database.sql, 'deposit', initialProjection);
+
     const storage = createPostgresPresetStorage<
       (typeof DEPOSIT_CHANNELS)[number],
       DepositFormValues,
@@ -659,28 +859,18 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       client: database.sql,
       feature: 'deposit',
       channels: DEPOSIT_CHANNELS,
-      loadSeed: async () => createSeedDepositPresets(env, makeId),
-      fromPersistentProjection: (projection, seed) => ({
+      fromPersistentProjection: (projection) => ({
         common: {
-          ...seed.common,
-          values: {
-            ...seed.common.values,
-            ...projection.commonValues,
-          },
+          ...schemaTemplate.common,
+          values: projection.commonValues as DepositPresetStore['common']['values'],
         },
         channels: Object.fromEntries(
           DEPOSIT_CHANNELS.map((channel) => [
             channel,
             {
-              ...seed.channels[channel],
-              commonValues: {
-                ...seed.channels[channel].commonValues,
-                ...projection.channels[channel].channelCommonValues,
-              },
-              values: {
-                ...seed.channels[channel].values,
-                ...projection.channels[channel].channelValues,
-              },
+              ...schemaTemplate.channels[channel],
+              commonValues: projection.channels[channel].channelCommonValues,
+              values: projection.channels[channel].channelValues,
             },
           ]),
         ) as DepositPresetStore['channels'],
@@ -725,11 +915,10 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
         error: () => undefined,
       },
     });
-    const seed = createSeedDepositPresets(env, makeId);
     const initialForm = toDepositDefaultsResponse(
       'southafrica_cards',
       env,
-      seed,
+      schemaTemplate,
     ).form;
     const firstValues: DepositFormValues = {
       ...initialForm,
@@ -769,7 +958,7 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
     });
   });
 
-  test('does not run seed loading after a storage save commits', async () => {
+  test('rejects incomplete persistent values instead of filling them from seed defaults', async () => {
     expect.hasAssertions();
     expect(database).not.toBeNull();
     if (!database) {
@@ -786,37 +975,32 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       channels: { primary: { value: string } };
     };
 
-    let seedLoads = 0;
+    await insertPresetProjection(database.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/persisted' },
+      channels: {
+        primary: {
+          channelCommonValues: {},
+          channelValues: {},
+        },
+      },
+    });
+
     const storage = createPostgresPresetStorage<TestChannel, TestValues, TestPresets>({
       client: database.sql,
       feature: 'deposit',
       channels: ['primary'],
-      loadSeed: async () => {
-        seedLoads += 1;
-        if (seedLoads > 2) {
-          throw new Error('Simulated post-commit seed loading failure.');
+      fromPersistentProjection: (projection) => {
+        const returnUrl = projection.commonValues.returnUrl;
+        const channelValue = projection.channels.primary.channelValues.value;
+        if (typeof returnUrl !== 'string' || typeof channelValue !== 'string') {
+          throw new PresetStorageDataError('The persisted primary preset is incomplete.');
         }
 
         return {
-          common: { values: { returnUrl: 'https://merchant.example/seed' } },
-          channels: { primary: { value: 'seed' } },
+          common: { values: { returnUrl } },
+          channels: { primary: { value: channelValue } },
         };
       },
-      fromPersistentProjection: (projection, seed) => ({
-        common: {
-          values: {
-            ...seed.common.values,
-            ...(projection.commonValues as { returnUrl?: string }),
-          },
-        },
-        channels: {
-          primary: {
-            value: String(
-              projection.channels.primary.channelValues.value || seed.channels.primary.value,
-            ),
-          },
-        },
-      }),
       applyInput: (current, input) => ({
         common: {
           values: {
@@ -843,36 +1027,7 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       }),
     });
 
-    const initial = await storage.load();
-    const saved = await storage.save({
-      channel: 'primary',
-      values: {
-        returnUrl: 'https://merchant.example/return',
-        channelValue: 'saved',
-      },
-      expected: {
-        channel: 'primary',
-        featureUpdatedAt: initial.timestamps.feature?.updatedAt || null,
-        channelUpdatedAt: initial.timestamps.channels.primary?.updatedAt || null,
-      },
-    });
-
-    expect(seedLoads).toBe(2);
-    expect(saved.presets).toEqual({
-      common: {
-        values: { returnUrl: 'https://merchant.example/return' },
-      },
-      channels: {
-        primary: { value: 'saved' },
-      },
-    });
-
-    const persisted = await createPostgresPresetRepository({
-      client: database.sql,
-      feature: 'deposit',
-      channels: ['primary'] as const,
-    }).load();
-    expect(persisted.projection).toEqual(saved.projection);
+    await expect(storage.load()).rejects.toBeInstanceOf(PresetStorageDataError);
   });
 
   test('hydrates the storage result before repository commit', async () => {
@@ -882,6 +1037,15 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       throw new Error('Integration database was not initialized.');
     }
     const initializedDatabase = database;
+    await insertPresetProjection(initializedDatabase.sql, 'deposit', {
+      commonValues: { returnUrl: 'https://merchant.example/original' },
+      channels: {
+        primary: {
+          channelCommonValues: {},
+          channelValues: { value: 'original' },
+        },
+      },
+    });
 
     type TestChannel = 'primary';
     type TestValues = {
@@ -912,29 +1076,20 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       client: controlledClient,
       feature: 'deposit',
       channels: ['primary'],
-      loadSeed: async () => ({
-        common: { values: { returnUrl: 'https://merchant.example/seed' } },
-        channels: { primary: { value: 'seed' } },
-      }),
-      fromPersistentProjection: (projection, seed) => {
+      fromPersistentProjection: (projection) => {
         if (writeCommitted) {
           throw new Error('Simulated post-commit hydration failure.');
         }
 
+        const returnUrl = projection.commonValues.returnUrl;
+        const channelValue = projection.channels.primary.channelValues.value;
+        if (typeof returnUrl !== 'string' || typeof channelValue !== 'string') {
+          throw new PresetStorageDataError('The persisted primary preset is incomplete.');
+        }
+
         return {
-          common: {
-            values: {
-              ...seed.common.values,
-              ...(projection.commonValues as { returnUrl?: string }),
-            },
-          },
-          channels: {
-            primary: {
-              value: String(
-                projection.channels.primary.channelValues.value || seed.channels.primary.value,
-              ),
-            },
-          },
+          common: { values: { returnUrl } },
+          channels: { primary: { value: channelValue } },
         };
       },
       applyInput: (current, input) => ({
@@ -963,7 +1118,12 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       }),
     });
 
-    await storage.load();
+    const initial = await storage.load();
+    const featureUpdatedAt = initial.timestamps.feature?.updatedAt;
+    const channelUpdatedAt = initial.timestamps.channels.primary?.updatedAt;
+    if (!featureUpdatedAt || !channelUpdatedAt) {
+      throw new Error('Imported preset rows must include concurrency timestamps.');
+    }
     transactionCalls = 0;
     writeCommitted = false;
 
@@ -975,8 +1135,8 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
       },
       expected: {
         channel: 'primary',
-        featureUpdatedAt: null,
-        channelUpdatedAt: null,
+        featureUpdatedAt,
+        channelUpdatedAt,
       },
     });
 
@@ -1006,13 +1166,23 @@ describeIntegration('PostgreSQL migration lifecycle', () => {
         channels: ['primary'] as const,
       });
 
-      const initial = await repository.load();
-      expect(initial.projection).toEqual({
-        commonValues: {},
+      await insertPresetProjection(lifecycleDatabase.sql, 'deposit', {
+        commonValues: { returnUrl: 'https://merchant.example/lifecycle' },
         channels: {
           primary: {
             channelCommonValues: {},
-            channelValues: {},
+            channelValues: { value: 'lifecycle' },
+          },
+        },
+      });
+
+      const initial = await repository.load();
+      expect(initial.projection).toEqual({
+        commonValues: { returnUrl: 'https://merchant.example/lifecycle' },
+        channels: {
+          primary: {
+            channelCommonValues: {},
+            channelValues: { value: 'lifecycle' },
           },
         },
       });

@@ -15,6 +15,7 @@ import {
   PresetStorageConflictError as BasePresetStorageConflictError,
   PresetStorageError,
   PresetStorageInvalidError,
+  PresetStorageNotFoundError,
   PresetStorageUnavailableError,
   type PersistentPresetChannelProjection,
   type PersistentPresetProjection,
@@ -117,10 +118,16 @@ export type PostgresPresetRepositoryOptions<Channel extends string> = {
  */
 export type PostgresPresetStorageOptions<Channel extends string, FormValues, Presets> =
   PostgresPresetRepositoryOptions<Channel> & {
-    loadSeed: () => Promise<Presets>;
+    /**
+     * Builds presets from persistent values and code-owned schema. It must not
+     * fill missing persisted business values from seed data.
+     *
+     * @param projection Complete persisted feature and channel values.
+     * @returns Feature presets hydrated from the persistent projection.
+     * @throws {PresetStorageInvalidError} When required persisted values are missing or malformed.
+     */
     fromPersistentProjection: (
       projection: PersistentPresetProjection<Channel>,
-      seed: Presets,
     ) => Presets;
     applyInput: (
       current: Presets,
@@ -220,14 +227,16 @@ const readProjection = <Channel extends string>(
     throw new PresetStorageDataError('PostgreSQL returned duplicate preset set rows.');
   }
 
-  if (setRow) {
-    if (setRow.feature !== feature || !isJsonObject(setRow.common_values)) {
-      throw new PresetStorageDataError('PostgreSQL returned an invalid preset set row.');
-    }
-
-    projection.commonValues = cloneJsonObject(setRow.common_values);
-    timestamps.feature = toRowTimestamps(setRow, 'preset_sets');
+  if (!setRow) {
+    throw new PresetStorageNotFoundError(`preset_sets:${feature}`);
   }
+
+  if (setRow.feature !== feature || !isJsonObject(setRow.common_values)) {
+    throw new PresetStorageDataError('PostgreSQL returned an invalid preset set row.');
+  }
+
+  projection.commonValues = cloneJsonObject(setRow.common_values);
+  timestamps.feature = toRowTimestamps(setRow, 'preset_sets');
 
   for (const row of channelRows) {
     if (row.feature !== feature || !knownChannels.has(row.channel)) {
@@ -248,6 +257,12 @@ const readProjection = <Channel extends string>(
       row,
       'preset_channels.' + row.channel,
     );
+  }
+
+  for (const channel of channels) {
+    if (!timestamps.channels[channel]) {
+      throw new PresetStorageNotFoundError(`preset_channels:${feature}:${channel}`);
+    }
   }
 
   return {
@@ -284,24 +299,16 @@ const writePresetSet = async (
   transaction: SqlExecutor,
   feature: PresetFeature,
   commonValues: Record<string, unknown>,
-  expectedUpdatedAt: string | null,
+  expectedUpdatedAt: string,
 ): Promise<void> => {
   const encodedValues = encodeJsonObject(commonValues, 'common_values');
-  const rows = expectedUpdatedAt === null
-    ? await transaction.unsafe<PresetSetRow[]>(
-        `insert into preset_store.preset_sets (feature, common_values)
-         values ($1, $2::jsonb)
-         on conflict (feature) do nothing
-         returning feature, common_values, created_at, updated_at`,
-        [feature, encodedValues],
-      )
-    : await transaction.unsafe<PresetSetRow[]>(
-        `update preset_store.preset_sets
-         set common_values = $2::jsonb
-         where feature = $1 and updated_at = $3::timestamptz
-         returning feature, common_values, created_at, updated_at`,
-        [feature, encodedValues, expectedUpdatedAt],
-      );
+  const rows = await transaction.unsafe<PresetSetRow[]>(
+    `update preset_store.preset_sets
+     set common_values = $2::jsonb
+     where feature = $1 and updated_at = $3::timestamptz
+     returning feature, common_values, created_at, updated_at`,
+    [feature, encodedValues, expectedUpdatedAt],
+  );
 
   if (!rows[0]) {
     throw new PresetStorageConflictError(feature, '*');
@@ -314,27 +321,18 @@ const writePresetChannel = async (
   channel: string,
   channelCommonValues: Record<string, unknown>,
   channelValues: Record<string, unknown>,
-  expectedUpdatedAt: string | null,
+  expectedUpdatedAt: string,
 ): Promise<void> => {
   const encodedCommonValues = encodeJsonObject(channelCommonValues, 'channel_common_values');
   const encodedValues = encodeJsonObject(channelValues, 'channel_values');
-  const rows = expectedUpdatedAt === null
-    ? await transaction.unsafe<PresetChannelRow[]>(
-        `insert into preset_store.preset_channels
-          (feature, channel, channel_common_values, channel_values)
-         values ($1, $2, $3::jsonb, $4::jsonb)
-         on conflict (feature, channel) do nothing
-         returning feature, channel, channel_common_values, channel_values, created_at, updated_at`,
-        [feature, channel, encodedCommonValues, encodedValues],
-      )
-    : await transaction.unsafe<PresetChannelRow[]>(
-        `update preset_store.preset_channels
-         set channel_common_values = $3::jsonb,
-             channel_values = $4::jsonb
-         where feature = $1 and channel = $2 and updated_at = $5::timestamptz
-         returning feature, channel, channel_common_values, channel_values, created_at, updated_at`,
-        [feature, channel, encodedCommonValues, encodedValues, expectedUpdatedAt],
-      );
+  const rows = await transaction.unsafe<PresetChannelRow[]>(
+    `update preset_store.preset_channels
+     set channel_common_values = $3::jsonb,
+         channel_values = $4::jsonb
+     where feature = $1 and channel = $2 and updated_at = $5::timestamptz
+     returning feature, channel, channel_common_values, channel_values, created_at, updated_at`,
+    [feature, channel, encodedCommonValues, encodedValues, expectedUpdatedAt],
+  );
 
   if (!rows[0]) {
     throw new PresetStorageConflictError(feature, channel);
@@ -594,12 +592,17 @@ export const reconcilePostgresPresetImport = async (
  * Creates a PostgreSQL repository for one feature's preset projection.
  *
  * The repository never writes runtime-only merchant references. It updates the
- * feature row and selected channel row in one transaction and requires the
- * caller's expected timestamps for optimistic concurrency control.
+ * existing feature row and selected channel row in one transaction and requires
+ * non-null expected timestamps for optimistic concurrency control. Initial rows
+ * must be created by the explicit importer.
  *
  * @param options PostgreSQL client, feature identity, and code-owned channels.
  * @returns A repository with canonical projection load and save operations.
- * @throws {PresetStorageDataError} When the channel registry or database data is invalid.
+ * @throws {PresetStorageDataError} When the channel registry, save input, or database data is invalid.
+ * @throws {PresetStorageInvalidError} When the persisted projection is structurally invalid.
+ * @throws {PresetStorageNotFoundError} When the feature row or an expected channel row is missing.
+ * @throws {PresetStorageConflictError} When either row has changed since it was loaded.
+ * @throws {PresetStorageUnavailableError} When PostgreSQL cannot complete the operation.
  */
 export const createPostgresPresetRepository = <Channel extends string>(
   options: PostgresPresetRepositoryOptions<Channel>,
@@ -633,6 +636,15 @@ export const createPostgresPresetRepository = <Channel extends string>(
 
     if (input.expected.channel !== input.channel) {
       throw new PresetStorageDataError('Preset concurrency token channel does not match the save target.');
+    }
+
+    if (
+      input.expected.featureUpdatedAt === null
+      || input.expected.channelUpdatedAt === null
+    ) {
+      throw new PresetStorageDataError(
+        'PostgreSQL preset saves require existing feature and channel timestamps.',
+      );
     }
 
     const channelProjection = input.projection.channels[input.channel];
@@ -694,13 +706,18 @@ const sanitizeProjection = <Channel extends string>(
 /**
  * Creates a feature-aware PostgreSQL preset storage adapter.
  *
- * The adapter hydrates code-owned schemas from the supplied seed while taking
- * persistent values and concurrency timestamps exclusively from PostgreSQL.
- * A save must include the timestamp pair returned by the previous load.
+ * The adapter hydrates presets from PostgreSQL values and feature-owned schema.
+ * It does not load or merge seed business values. Initial rows must be imported
+ * before runtime loads or saves. A save must include the timestamp pair returned
+ * by the previous load.
  *
  * @param options Repository and feature-specific projection/hydration callbacks.
  * @returns A storage adapter compatible with the JSON preset storage boundary.
  * @throws {PresetStorageDataError} When a save omits its expected timestamps.
+ * @throws {PresetStorageInvalidError} When feature-specific projection hydration rejects incomplete data.
+ * @throws {PresetStorageNotFoundError} When the feature row or an expected channel row is missing.
+ * @throws {PresetStorageConflictError} When a save conflicts with a concurrent update.
+ * @throws {PresetStorageUnavailableError} When PostgreSQL cannot complete the operation.
  */
 export const createPostgresPresetStorage = <
   Channel extends string,
@@ -713,9 +730,8 @@ export const createPostgresPresetStorage = <
 
   const toSnapshot = (
     persistent: PersistentPresetStorageSnapshot<Channel>,
-    seed: Presets,
   ): PresetStorageSnapshot<Channel, Presets> => ({
-    presets: options.fromPersistentProjection(persistent.projection, seed),
+    presets: options.fromPersistentProjection(persistent.projection),
     projection: persistent.projection,
     updatedAt: persistent.updatedAt,
     timestamps: persistent.timestamps,
@@ -733,8 +749,7 @@ export const createPostgresPresetStorage = <
 
   const load = async (): Promise<PresetStorageSnapshot<Channel, Presets>> => {
     const persistent = await repository.load();
-    const seed = await options.loadSeed();
-    return toSnapshot(persistent, seed);
+    return toSnapshot(persistent);
   };
 
   const save = async (
@@ -747,11 +762,10 @@ export const createPostgresPresetStorage = <
     }
 
     const currentPersistent = await repository.load();
-    const seed = await options.loadSeed();
-    const current = toSnapshot(currentPersistent, seed);
+    const current = toSnapshot(currentPersistent);
     const nextPresets = options.applyInput(current.presets, input);
     const nextProjection = sanitizeProjection(options.toPersistentProjection(nextPresets));
-    const hydratedNextPresets = options.fromPersistentProjection(nextProjection, seed);
+    const hydratedNextPresets = options.fromPersistentProjection(nextProjection);
     const persistent = await repository.save({
       channel: input.channel,
       projection: nextProjection,

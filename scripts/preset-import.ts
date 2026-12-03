@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { cp, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { cp, lstat, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   DEPOSIT_CHANNEL_MANIFEST,
   getCliEnv,
@@ -241,11 +241,57 @@ const readSourceFileEvidence = async (
   }
 }));
 
-const assertSnapshotPathsAreSeparate = (
+const isPathNotFoundError = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
+
+const resolvePathForComparison = async (path: string): Promise<string> => {
+  const absolutePath = resolve(path);
+  try {
+    return await realpath(absolutePath);
+  } catch (error) {
+    if (!isPathNotFoundError(error)) {
+      throw error;
+    }
+
+    let existingPathStats: Awaited<ReturnType<typeof lstat>> | undefined;
+    try {
+      existingPathStats = await lstat(absolutePath);
+    } catch (lstatError) {
+      if (!isPathNotFoundError(lstatError)) {
+        throw lstatError;
+      }
+    }
+
+    if (existingPathStats) {
+      if (existingPathStats.isSymbolicLink()) {
+        throw new PresetImportCommandError(
+          'The artifact directory contains a symbolic link that cannot be resolved.',
+        );
+      }
+      throw error;
+    }
+
+    const parentPath = dirname(absolutePath);
+    if (parentPath === absolutePath) {
+      throw error;
+    }
+
+    return join(
+      await resolvePathForComparison(parentPath),
+      basename(absolutePath),
+    );
+  }
+};
+
+const assertSnapshotPathsAreSeparate = async (
   sourceDirectory: string,
   artifactDirectory: string,
-): void => {
-  const relativeArtifactPath = relative(sourceDirectory, artifactDirectory);
+): Promise<void> => {
+  const [resolvedSourceDirectory, resolvedArtifactDirectory] = await Promise.all([
+    realpath(sourceDirectory),
+    resolvePathForComparison(artifactDirectory),
+  ]);
+  const relativeArtifactPath = relative(resolvedSourceDirectory, resolvedArtifactDirectory);
   const artifactIsInsideSource = relativeArtifactPath === '' || (
     relativeArtifactPath !== '..' &&
     !relativeArtifactPath.startsWith('..' + sep) &&
@@ -303,11 +349,11 @@ const runImport = async (options: PresetImportArguments): Promise<void> => {
   const projectDirectory = process.cwd();
   const sourceDirectory = resolve(projectDirectory, options.sourceDirectory);
   const artifactDirectory = resolve(projectDirectory, options.artifactDirectory);
-  assertSnapshotPathsAreSeparate(sourceDirectory, artifactDirectory);
   const sourceStats = await stat(sourceDirectory);
   if (!sourceStats.isDirectory()) {
     throw new PresetImportCommandError('The source directory must contain the frozen feature data directories.');
   }
+  await assertSnapshotPathsAreSeparate(sourceDirectory, artifactDirectory);
 
   const runId = createRunId();
   const runDirectory = join(artifactDirectory, runId);
