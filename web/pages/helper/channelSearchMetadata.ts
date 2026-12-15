@@ -260,7 +260,7 @@ export const depositChannelSearchMetadata = createChannelSearchRegistry([
     relation: createRelation('futurepay', 'Futurepay', 'intercard', 'Intercard'),
   },
   {
-    channels: ['keypay-intercard-usd'],
+    channels: ['keypay-intercard-usd', 'keypay-intercard-hkd'],
     relation: createRelation('keypay', 'KeyPay', 'intercard', 'Intercard'),
   },
   {

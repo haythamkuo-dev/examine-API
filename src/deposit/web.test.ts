@@ -109,6 +109,32 @@ describe('deposit web helpers', () => {
     expect(presets.common.values.returnUrl).toBe('https://example.com/deposit-return');
   });
 
+  test('loads the KeyPay HKD intercard preset and builds its channel-scoped request payload', async () => {
+    const channelPreset = JSON.parse(
+      await readFile(join(sourceDirPath, 'channels', 'keypay-intercard-hkd.json'), 'utf8'),
+    ) as DepositChannelConfig;
+    const commonPreset = JSON.parse(
+      await readFile(join(sourceDirPath, 'common.json'), 'utf8'),
+    ) as DepositCommonConfig;
+    const presets = await loadDepositPresets({ dirPath: sourceDirPath, env, makeId });
+    const defaults = toDepositDefaultsResponse('keypay-intercard-hkd', env, presets);
+    const request = buildDepositRequestFromForm(env, defaults.form, makeId);
+
+    expect(defaults.form.commonValues).toMatchObject(channelPreset.commonValues);
+    expect(defaults.form.channelValues).toEqual(channelPreset.values);
+    expect(request.payload).toMatchObject({
+      product_no: channelPreset.commonValues.productNo,
+      merchant_ref: 'TEST_ORDER_fixed-id',
+      amount: {
+        amount: channelPreset.commonValues.amount,
+        currency_code: channelPreset.commonValues.currencyCode,
+      },
+      return_url: channelPreset.commonValues.returnUrl,
+      payment_order: channelPreset.values.payment_order,
+    });
+    expect(presets.common.values.returnUrl).toBe(commonPreset.values.returnUrl);
+  });
+
   test('keeps KeyPay return URL edits scoped to the KeyPay channel', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'deposit-keypay-preset-'));
     const dirPath = join(tempDir, 'deposit');

@@ -89,6 +89,7 @@ export const DEPOSIT_CHANNEL_MANIFEST = [
   createChannelManifestEntry('deposit', 'mx_spei_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'international_credit_cards', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'keypay-intercard-usd', { tokenKey: MerchantTokenKey.Normal }),
+  createChannelManifestEntry('deposit', 'keypay-intercard-hkd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'googlepay_usd', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'pix_brl', { tokenKey: MerchantTokenKey.Normal }),
   createChannelManifestEntry('deposit', 'id_dana_usd', { tokenKey: MerchantTokenKey.Normal }),

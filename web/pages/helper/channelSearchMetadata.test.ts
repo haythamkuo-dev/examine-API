@@ -136,7 +136,7 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'intercard', 'Intercard'),
     },
     {
-      channels: ['keypay-intercard-usd'],
+      channels: ['keypay-intercard-usd', 'keypay-intercard-hkd'],
       relation: approvedRelation('keypay', 'KeyPay', 'intercard', 'Intercard'),
     },
     {

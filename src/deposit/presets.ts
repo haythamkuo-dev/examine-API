@@ -1479,6 +1479,23 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
+  'keypay-intercard-hkd': {
+    commonValues: {
+      productNo: 'DEP-GENERAL-INTERCARD-HKD',
+      amount: '10.00',
+      currencyCode: 'HKD',
+      returnUrl: 'https://merchant.example.com/deposit/callback',
+    },
+    schema: clone(KEYPAY_INTERCARD_SCHEMA),
+    values: {
+      payment_order: {
+        collect: {
+          product_name: 'Intercard test order',
+          product_detail: 'Test order %s',
+        },
+      },
+    },
+  },
   pix_brl: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-PIX-USD',
