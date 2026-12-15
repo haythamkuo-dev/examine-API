@@ -510,6 +510,17 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
+  'keypay-intercard-usd': {
+    product_no: 'DEP-GENERAL-INTERCARD-USD',
+    amount: { amount: '10.00', currency_code: 'USD' },
+    return_url: env.callbackUrlDeposit,
+    payment_order: {
+      collect: {
+        product_name: 'Intercard test order',
+        product_detail: 'Test order %s',
+      },
+    },
+  },
   googlepay_usd: {
     product_no: 'DEP-LOKI-GOOGLEPAY-USD',
     amount: { amount: '10.00', currency_code: 'USD' },

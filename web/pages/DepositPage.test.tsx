@@ -314,6 +314,7 @@ describe('DepositPage', () => {
     expect(getDepositChannelLabel('th_tmn_usd')).toBe('泰國-TMN-USD');
     expect(getDepositChannelLabel('my_fpx_usd')).toBe('馬來西亞-FPX');
     expect(getDepositChannelLabel('mx_spei_usd')).toBe('墨西哥-SPEI-USD');
+    expect(getDepositChannelLabel('keypay-intercard-usd')).toBe('KeyPay-intercard-USD');
     expect(getDepositChannelLabel('ALIPAY-8000')).toBe('鴻運-8000-CNY');
     expect(getDepositChannelLabel('ALIPAY-6014')).toBe('鴻運-6014-CNY');
     expect(getDepositChannelLabel('WECHAT-6013')).toBe('鴻運-6013-CNY');
@@ -356,6 +357,11 @@ describe('DepositPage', () => {
       'loki-intercard-usd',
     );
     expect(view.queryByRole('option', { name: getDepositChannelLabel('pix_brl') })).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Filter by Loki' }));
+    fireEvent.input(search, { target: { value: 'KeyPay' } });
+    expect(
+      view.getByRole('option', { name: getDepositChannelLabel('keypay-intercard-usd') }),
+    ).toHaveValue('keypay-intercard-usd');
     expect(Object.keys(depositChannelSearchMetadata).sort()).toEqual([...DEPOSIT_CHANNELS].sort());
   });
 

@@ -74,6 +74,67 @@ describe('deposit web helpers', () => {
     expect(result.common.values.returnUrl).toBe('https://merchant.example.com/deposit');
   });
 
+  test('loads the KeyPay intercard preset and builds its request payload', async () => {
+    const presets = await loadDepositPresets({ dirPath: sourceDirPath, env, makeId });
+    const defaults = toDepositDefaultsResponse('keypay-intercard-usd', env, presets);
+
+    expect(defaults.form.commonValues).toEqual({
+      productNo: 'DEP-GENERAL-INTERCARD-USD',
+      amount: '10.00',
+      currencyCode: 'USD',
+      returnUrl: 'https://merchant.example.com/deposit/callback',
+    });
+    expect(defaults.form.channelValues).toEqual({
+      payment_order: {
+        collect: {
+          product_name: 'Intercard test order',
+          product_detail: 'Test order %s',
+        },
+      },
+    });
+
+    const request = buildDepositRequestFromForm(env, defaults.form, makeId);
+    expect(request.payload).toMatchObject({
+      product_no: 'DEP-GENERAL-INTERCARD-USD',
+      merchant_ref: 'TEST_ORDER_fixed-id',
+      amount: { amount: '10.00', currency_code: 'USD' },
+      return_url: 'https://merchant.example.com/deposit/callback',
+      payment_order: {
+        collect: {
+          product_name: 'Intercard test order',
+          product_detail: 'Test order %s',
+        },
+      },
+    });
+    expect(presets.common.values.returnUrl).toBe('https://example.com/deposit-return');
+  });
+
+  test('keeps KeyPay return URL edits scoped to the KeyPay channel', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'deposit-keypay-preset-'));
+    const dirPath = join(tempDir, 'deposit');
+    await cp(sourceDirPath, dirPath, { recursive: true });
+    const presets = await loadDepositPresets({ dirPath, env, makeId });
+    const values = toDepositDefaultsResponse('keypay-intercard-usd', env, presets).form;
+    values.commonValues.returnUrl = 'https://merchant.example.com/deposit/custom-callback';
+
+    const updated = await updateDepositPreset({
+      dirPath,
+      channel: 'keypay-intercard-usd',
+      values,
+      env,
+      makeId,
+    });
+    const savedCommon = JSON.parse(await readFile(join(dirPath, 'common.json'), 'utf8')) as {
+      values?: Record<string, unknown>;
+    };
+
+    expect(updated.common.values.returnUrl).toBe('https://example.com/deposit-return');
+    expect(updated.channels['keypay-intercard-usd'].commonValues.returnUrl).toBe(
+      'https://merchant.example.com/deposit/custom-callback',
+    );
+    expect(savedCommon.values?.returnUrl).toBe('https://example.com/deposit-return');
+  });
+
   test('builds the new Colombia USD and Skrill product payloads from their presets', () => {
     const presets = createSeedDepositPresets(env, makeId);
     const cases = [

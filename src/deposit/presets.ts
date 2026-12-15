@@ -139,6 +139,13 @@ const validateDepositChannelProjection = (source: Record<string, unknown>): stri
     }
   }
 
+  if (
+    'returnUrl' in source.commonValues &&
+    !isNonBlankPresetString(source.commonValues.returnUrl)
+  ) {
+    return 'Deposit channel commonValues.returnUrl must be a non-blank string when provided.';
+  }
+
   const schema = source.schema;
   if (!isPresetFieldMap(schema)) {
     return 'Deposit channel schema must be a valid field map.';
@@ -173,6 +180,15 @@ const EZ_INTERCARD_SCHEMA: DepositFieldMap = {
       product_name: textField('Product name', true),
       shopper_reference: textField('Shopper reference'),
       origin: textField('Origin'),
+    }),
+  }),
+};
+
+const KEYPAY_INTERCARD_SCHEMA: DepositFieldMap = {
+  payment_order: objectField('Payment order', {
+    collect: objectField('Collect payload', {
+      product_name: textField('Product name', true),
+      product_detail: textareaField('Product detail', true),
     }),
   }),
 };
@@ -527,7 +543,8 @@ const getSeedCommonConfig = (env: CliEnv, makeId: (prefix: string) => string): D
   },
 });
 
-type DepositChannelCommonValues = Pick<DepositCommonValues, 'productNo' | 'amount' | 'currencyCode'>;
+type DepositChannelCommonValues = Pick<DepositCommonValues, 'productNo' | 'amount' | 'currencyCode'> &
+  Partial<Pick<DepositCommonValues, 'returnUrl'>>;
 
 type LokiIntercardChannel = Extract<DepositChannel, `loki-intercard-${string}`>;
 type GooglePayChannel = Extract<DepositChannel, 'googlepay_usd' | `loki-googlepay-${string}`>;
@@ -1446,6 +1463,22 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
+  'keypay-intercard-usd': {
+    commonValues: {
+      productNo: 'DEP-GENERAL-INTERCARD-USD',
+      amount: '10.00',
+      currencyCode: 'USD',
+    },
+    schema: clone(KEYPAY_INTERCARD_SCHEMA),
+    values: {
+      payment_order: {
+        collect: {
+          product_name: 'Intercard test order',
+          product_detail: 'Test order %s',
+        },
+      },
+    },
+  },
   pix_brl: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-PIX-USD',
@@ -1696,7 +1729,7 @@ export const createSeedDepositPresets = (
 
 const COMMON_VALUE_KEYS = ['returnUrl'] as const;
 const CHANNEL_COMMON_KEYS = ['productNo', 'amount', 'currencyCode'] as const;
-type ChannelCommonKey = (typeof CHANNEL_COMMON_KEYS)[number];
+type ChannelCommonKey = (typeof CHANNEL_COMMON_KEYS)[number] | 'returnUrl';
 
 const NON_PERSISTED_CHANNEL_COMMON_KEYS: Partial<Record<DepositChannel, readonly ChannelCommonKey[]>> = {
   pix_brl: ['amount'],
@@ -1712,11 +1745,16 @@ const normalizeCommonValues = (
 const normalizeChannelCommonValues = (
   source: Partial<DepositCommonValues>,
   fallback: Partial<DepositCommonValues>,
-): Partial<DepositCommonValues> => ({
-  productNo: source.productNo || fallback.productNo,
-  amount: source.amount || fallback.amount,
-  currencyCode: source.currencyCode || fallback.currencyCode,
-});
+): Partial<DepositCommonValues> => {
+  const returnUrl = source.returnUrl || fallback.returnUrl;
+
+  return {
+    productNo: source.productNo || fallback.productNo,
+    amount: source.amount || fallback.amount,
+    currencyCode: source.currencyCode || fallback.currencyCode,
+    ...(returnUrl ? { returnUrl } : {}),
+  };
+};
 
 const normalizeCommonConfig = (
   source: Partial<DepositCommonConfig>,
@@ -1762,7 +1800,7 @@ const buildFormValues = (
     productNo: store.channels[channel].commonValues.productNo || '',
     amount: store.channels[channel].commonValues.amount || '',
     currencyCode: store.channels[channel].commonValues.currencyCode || '',
-    returnUrl: store.common.values.returnUrl || '',
+    returnUrl: store.channels[channel].commonValues.returnUrl || store.common.values.returnUrl || '',
   },
   channelValues: clone(store.channels[channel].values),
 });
@@ -1877,16 +1915,24 @@ export const saveDepositPresets = async ({
 const splitCommonValues = (
   channel: DepositChannel,
   values: DepositCommonValues,
+  existingChannelValues: Partial<DepositCommonValues>,
 ): {
   shared: Partial<DepositCommonValues>;
   channelOwned: Partial<DepositCommonValues>;
 } => {
   const nonPersistedKeys = NON_PERSISTED_CHANNEL_COMMON_KEYS[channel] || [];
+  const channelOverrideKeys: readonly ChannelCommonKey[] = existingChannelValues.returnUrl
+    ? ['returnUrl']
+    : [];
 
   return {
-    shared: Object.fromEntries(COMMON_VALUE_KEYS.map((key) => [key, values[key]])) as Partial<DepositCommonValues>,
+    shared: Object.fromEntries(
+      COMMON_VALUE_KEYS
+        .filter((key) => !channelOverrideKeys.includes(key))
+        .map((key) => [key, values[key]]),
+    ) as Partial<DepositCommonValues>,
     channelOwned: Object.fromEntries(
-      CHANNEL_COMMON_KEYS
+      [...CHANNEL_COMMON_KEYS, ...channelOverrideKeys]
         .filter((key) => !nonPersistedKeys.includes(key))
         .map((key) => [key, values[key]]),
     ) as Partial<DepositCommonValues>,
@@ -1907,7 +1953,11 @@ export const updateDepositPreset = async ({
   makeId: (prefix: string) => string;
 }): Promise<DepositPresetStore> => {
   const presets = await loadDepositPresets({ dirPath, env, makeId });
-  const splitValues = splitCommonValues(channel, values.commonValues);
+  const splitValues = splitCommonValues(
+    channel,
+    values.commonValues,
+    presets.channels[channel].commonValues,
+  );
   const persistentChannelValues = clone(stripTransientMerchantReferenceKeys(values.channelValues));
 
   presets.common.values = {

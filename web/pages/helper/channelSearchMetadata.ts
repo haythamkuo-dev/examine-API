@@ -1,6 +1,7 @@
 /** Stable identifiers for the upstream providers approved for channel search. */
 export type UpstreamId =
   | 'futurepay'
+  | 'keypay'
   | 'ezpay'
   | 'cmoney'
   | 'hongyunpay'
@@ -257,6 +258,10 @@ export const depositChannelSearchMetadata = createChannelSearchRegistry([
   {
     channels: ['international_credit_cards'],
     relation: createRelation('futurepay', 'Futurepay', 'intercard', 'Intercard'),
+  },
+  {
+    channels: ['keypay-intercard-usd'],
+    relation: createRelation('keypay', 'KeyPay', 'intercard', 'Intercard'),
   },
   {
     channels: ['southafrica_cards'],
