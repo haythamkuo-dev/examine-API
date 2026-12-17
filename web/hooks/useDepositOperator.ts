@@ -63,6 +63,7 @@ export function useDepositOperator(mode: OperatorEnvironmentMode) {
   const [form, setForm] = useState<DepositFormValues | null>(null);
   const [apiKey, setApiKey] = usePersistentApiKey('');
   const apiKeyRef = useRef(apiKey);
+  const defaultsRequestSequence = useRef(0);
   const [commonSchema, setCommonSchema] = useState<DepositFieldMap>({});
   const [channelSchema, setChannelSchema] = useState<DepositFieldMap>({});
   const [channels, setChannels] = useState<string[]>([]);
@@ -107,6 +108,7 @@ export function useDepositOperator(mode: OperatorEnvironmentMode) {
     channel?: string,
     options?: { preserveApiKey?: boolean },
   ) => {
+    const requestSequence = ++defaultsRequestSequence.current;
     setLoading('defaults');
     setError(null);
     setPreview(null);
@@ -115,11 +117,19 @@ export function useDepositOperator(mode: OperatorEnvironmentMode) {
     try {
       const response = await fetchDepositDefaults(mode, channel);
 
+      if (requestSequence !== defaultsRequestSequence.current) {
+        return;
+      }
+
       startTransition(() => {
         applyBundle(response, options);
         setLoading(null);
       });
     } catch (caught) {
+      if (requestSequence !== defaultsRequestSequence.current) {
+        return;
+      }
+
       setError(caught instanceof Error ? caught.message : String(caught));
       setLoading(null);
     }

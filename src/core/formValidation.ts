@@ -38,12 +38,27 @@ const isBlank = (value: unknown): boolean => typeof value === 'string' && !value
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isContainerTypeMismatch = (
+  schema: ValidationObjectSchema | ValidationArraySchema,
+  value: unknown,
+): boolean =>
+  schema.kind === 'object' ? !isRecord(value) : !Array.isArray(value);
+
 const validateField = (
   schema: ValidationSchema,
   value: unknown,
   path: string,
 ): string | undefined => {
   if (schema.kind === 'object') {
+    if (
+      !schema.required &&
+      value !== undefined &&
+      value !== null &&
+      isContainerTypeMismatch(schema, value)
+    ) {
+      return `${path} must be an object`;
+    }
+
     const record = isRecord(value) ? value : {};
 
     for (const [key, childSchema] of Object.entries(schema.fields)) {
@@ -57,6 +72,15 @@ const validateField = (
   }
 
   if (schema.kind === 'array') {
+    if (
+      !schema.required &&
+      value !== undefined &&
+      value !== null &&
+      isContainerTypeMismatch(schema, value)
+    ) {
+      return `${path} must be an array`;
+    }
+
     if (!Array.isArray(value)) {
       return schema.required ? `${path} is required` : undefined;
     }

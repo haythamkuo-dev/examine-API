@@ -160,6 +160,7 @@ export function usePayoutOperator(mode: OperatorEnvironmentMode) {
   const [form, setForm] = useState<PayoutFormValues | null>(null);
   const [apiKey, setApiKey] = usePersistentApiKey('');
   const apiKeyRef = useRef(apiKey);
+  const defaultsRequestSequence = useRef(0);
   const [commonSchema, setCommonSchema] = useState<PayoutFieldMap>({});
   const [channelSchema, setChannelSchema] = useState<PayoutFieldMap>({});
   const [channels, setChannels] = useState<string[]>([]);
@@ -204,6 +205,7 @@ export function usePayoutOperator(mode: OperatorEnvironmentMode) {
     channel?: string,
     options?: { preserveApiKey?: boolean },
   ) => {
+    const requestSequence = ++defaultsRequestSequence.current;
     setLoading('defaults');
     setError(null);
     setPreview(null);
@@ -212,11 +214,19 @@ export function usePayoutOperator(mode: OperatorEnvironmentMode) {
     try {
       const response = await fetchPayoutDefaults(mode, channel);
 
+      if (requestSequence !== defaultsRequestSequence.current) {
+        return;
+      }
+
       startTransition(() => {
         applyBundle(response, options);
         setLoading(null);
       });
     } catch (caught) {
+      if (requestSequence !== defaultsRequestSequence.current) {
+        return;
+      }
+
       setError(caught instanceof Error ? caught.message : String(caught));
       setLoading(null);
     }
