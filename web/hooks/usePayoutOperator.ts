@@ -407,11 +407,6 @@ export function usePayoutOperator(mode: OperatorEnvironmentMode) {
             tone: 'ghost' as const,
             onClick: () => void loadDefaults(form.channel, { preserveApiKey: true }),
           },
-          {
-            label: 'New draft',
-            tone: 'ghost' as const,
-            onClick: () => void loadDefaults(form.channel, { preserveApiKey: true }),
-          },
           { label: 'Preview request', tone: 'secondary' as const, onClick: () => void submitPreview() },
           { label: 'Send request', tone: 'primary' as const, onClick: () => void submitCreate() },
         ]

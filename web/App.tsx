@@ -1,8 +1,7 @@
 import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import Aurora from './components/Aurora';
 import { DepositPage } from './pages/DepositPage';
-import { PayoutPage } from './pages/PayoutPage';
-import { SubscriptionPage } from './pages/SubscriptionPage';
+import { ServiceUnavailablePage } from './pages/ServiceUnavailablePage';
 import {
   AppThemeFrame,
   AppThemeProvider,
@@ -15,6 +14,8 @@ import { ScrollToTopButton } from './pages/ScrollToTopButton';
 
 const navBaseClassName =
   'inline-flex min-w-[118px] cursor-pointer items-center justify-center rounded-full border px-4 py-3 text-sm font-semibold transition duration-200';
+const disabledNavClassName =
+  'inline-flex min-w-[118px] cursor-not-allowed items-center justify-center rounded-full border px-4 py-3 text-sm font-semibold opacity-50';
 
 const HomePage = () => null;
 
@@ -101,26 +102,22 @@ const AppShell = () => {
                   >
                     Deposit
                   </NavLink>
-                  <NavLink
-                    to="/payout"
-                    className={({ isActive }) =>
-                      isActive
-                        ? `${navBaseClassName} border-[var(--app-nav-active-border)] bg-[var(--app-nav-active-bg)] text-[var(--app-nav-active-text)] shadow-[var(--app-nav-active-shadow)]`
-                        : `${navBaseClassName} border-[var(--app-nav-idle-border)] bg-[var(--app-nav-idle-bg)] text-[var(--app-nav-idle-text)] hover:border-[var(--color-primary)]/60 hover:bg-[var(--app-option-card-hover-bg)]`
-                    }
+                  <button
+                    type="button"
+                    disabled
+                    title="Payout is temporarily unavailable. Use Deposit instead."
+                    className={`${disabledNavClassName} border-[var(--app-nav-idle-border)] bg-[var(--app-nav-idle-bg)] text-[var(--app-nav-idle-text)]`}
                   >
                     Payout
-                  </NavLink>
-                  <NavLink
-                    to="/subscription"
-                    className={({ isActive }) =>
-                      isActive
-                        ? `${navBaseClassName} border-[var(--app-nav-active-border)] bg-[var(--app-nav-active-bg)] text-[var(--app-nav-active-text)] shadow-[var(--app-nav-active-shadow)]`
-                        : `${navBaseClassName} border-[var(--app-nav-idle-border)] bg-[var(--app-nav-idle-bg)] text-[var(--app-nav-idle-text)] hover:border-[var(--color-primary)]/60 hover:bg-[var(--app-option-card-hover-bg)]`
-                    }
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    title="Subscription is temporarily unavailable. Use Deposit instead."
+                    className={`${disabledNavClassName} border-[var(--app-nav-idle-border)] bg-[var(--app-nav-idle-bg)] text-[var(--app-nav-idle-text)]`}
                   >
                     Subscription
-                  </NavLink>
+                  </button>
                 </nav>
               </div>
             </div>
@@ -151,22 +148,8 @@ export function App() {
               </ModalProvider>
             }
           />
-          <Route
-            path="/payout"
-            element={
-              <ModalProvider key="payout">
-                <PayoutPage />
-              </ModalProvider>
-            }
-          />
-          <Route
-            path="/subscription"
-            element={
-              <ModalProvider key="subscription">
-                <SubscriptionPage />
-              </ModalProvider>
-            }
-          />
+          <Route path="/payout" element={<ServiceUnavailablePage service="Payout" />} />
+          <Route path="/subscription" element={<ServiceUnavailablePage service="Subscription" />} />
         </Route>
       </Routes>
     </AppThemeProvider>

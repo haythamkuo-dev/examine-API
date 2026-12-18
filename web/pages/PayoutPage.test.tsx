@@ -613,7 +613,7 @@ describe('PayoutPage', () => {
     expect(previewCall?.body?.apiKey).toBe(`api-key-${primaryChannel}`);
   });
 
-  test('new draft clears the generated merchant reference instead of restoring a backend value', async () => {
+  test('reload defaults clears the generated merchant reference instead of restoring a backend value', async () => {
     setRouteHandler(merchantReferenceEndpoint, () =>
       jsonResponse(createMerchantReferenceResponse('GENERATED-PAYOUT-003')),
     );
@@ -652,7 +652,7 @@ describe('PayoutPage', () => {
     });
 
     await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'New draft' }));
+      fireEvent.click(view.getByRole('button', { name: 'Reload defaults' }));
     });
 
     await waitFor(() => {

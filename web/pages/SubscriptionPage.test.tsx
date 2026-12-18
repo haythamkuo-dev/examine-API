@@ -326,7 +326,7 @@ describe('SubscriptionPage', () => {
     });
   });
 
-  test('does not restore merchant references across environment changes, reloads, or new drafts', async () => {
+  test('does not restore merchant references across environment changes or reloads', async () => {
     setRouteHandlers({
       'GET /api/subscription/defaults': async () => jsonResponse(createDefaultsResponse()),
       [`GET /api/subscription/defaults?channel=${channel}`]: async () =>
@@ -368,14 +368,6 @@ describe('SubscriptionPage', () => {
 
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: 'Reload defaults' }));
-    });
-
-    await waitFor(() => {
-      expectRequestBuilderFieldText(view, 'Merchant reference', '—');
-    });
-
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'New draft' }));
     });
 
     await waitFor(() => {
@@ -733,7 +725,6 @@ describe('SubscriptionPage', () => {
     expect(view.queryByRole('button', { name: 'Send request' })).toBeNull();
     expect(view.queryByRole('button', { name: 'Save defaults' })).toBeNull();
     expect(view.getByRole('button', { name: 'Reload defaults' })).toBeInTheDocument();
-    expect(view.getByRole('button', { name: 'New draft' })).toBeInTheDocument();
   });
 
   test('cancels plan id edits without applying the draft value', async () => {

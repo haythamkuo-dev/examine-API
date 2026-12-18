@@ -6,7 +6,7 @@ import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { DEPOSIT_CHANNELS, PAYOUT_CHANNELS } from '../src/core/env';
+import { DEPOSIT_CHANNELS } from '../src/core/env';
 import type { DepositDefaultsResponse } from '../src/deposit/web';
 import { App } from './App';
 
@@ -21,9 +21,8 @@ const renderApp = (initialEntries: string[]) => {
 };
 
 const primaryDepositChannel = DEPOSIT_CHANNELS[0];
-const primaryPayoutChannel = PAYOUT_CHANNELS[0];
 
-if (!primaryDepositChannel || !primaryPayoutChannel) {
+if (!primaryDepositChannel) {
   throw new Error('Operator channels are not configured.');
 }
 
@@ -57,36 +56,20 @@ const createDepositDefaultsResponse = (): DepositDefaultsResponse => ({
   },
 });
 
-const createPayoutDefaultsResponse = () => ({
-  apiKey: 'payout-api-key',
-  availableChannels: [primaryPayoutChannel],
-  channel: primaryPayoutChannel,
-  commonSchema: {},
-  channelSchema: {},
-  form: {
-    channel: primaryPayoutChannel,
-    commonValues: {},
-    channelValues: {},
-  },
-});
-
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
 
 describe('web app routing', () => {
-  test('renders homepage shell with primary navigation and global environment control', () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={['/']}>
-        <App />
-      </MemoryRouter>,
-    );
+  test('renders homepage shell with Deposit navigation and disabled archived services', () => {
+    const view = renderApp(['/']);
+    const html = view.container.innerHTML;
 
     expect(html).toContain('Payment Test Workbench');
-    expect(html).toContain('Deposit');
-    expect(html).toContain('Payout');
-    expect(html).toContain('Subscription');
+    expect(view.getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
+    expect(view.getByRole('button', { name: 'Payout' })).toBeDisabled();
+    expect(view.getByRole('button', { name: 'Subscription' })).toBeDisabled();
     expect(html).not.toContain('Execution target');
     expect(html).not.toContain('Open deposit request builder.');
     expect(html).not.toContain('Open payout request builder.');
@@ -104,7 +87,7 @@ describe('web app routing', () => {
     expect(html).toContain('Deposit');
   });
 
-  test('unmounts the page-scoped modal when navigating to another operator route', async () => {
+  test('guides archived operator routes to the deposit workbench', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request): Promise<Response> => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -115,58 +98,28 @@ describe('web app routing', () => {
         });
       }
 
-      if (url === '/api/payout/defaults') {
-        return new Response(JSON.stringify(createPayoutDefaultsResponse()), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
       throw new Error(`Unhandled fetch request: ${url}`);
     }) as typeof fetch;
 
     try {
-      const view = renderApp(['/deposit']);
-      const selectorTrigger = await view.findByRole('button', { name: /Open channel selector/ });
+      for (const archivedRoute of [
+        { path: '/payout', service: 'Payout' },
+        { path: '/subscription', service: 'Subscription' },
+      ]) {
+        const view = renderApp([archivedRoute.path]);
+        await view.findByRole('link', { name: 'Continue with Deposit' });
 
-      fireEvent.click(selectorTrigger);
-      const dialog = view.getByRole('dialog', { name: 'Select channel' });
-      expect(dialog).toBeInTheDocument();
-
-      fireEvent.click(view.getByRole('link', { name: 'Payout' }));
-
-      await waitFor(() => {
-        expect(view.getByRole('heading', { name: 'Payout' })).toBeInTheDocument();
-        expect(dialog.isConnected).toBe(false);
-        expect(document.body.style.overflow).toBe('');
-        expect(document.body.style.paddingRight).toBe('');
-      });
+        expect(view.getByRole('status')).toHaveTextContent(
+          `${archivedRoute.service} is temporarily unavailable`,
+        );
+        expect(view.queryByRole('link', { name: 'Open Deposit' })).toBeNull();
+        fireEvent.click(view.getByRole('link', { name: 'Continue with Deposit' }));
+        await view.findByRole('heading', { name: 'Deposit' });
+        view.unmount();
+      }
     } finally {
       globalThis.fetch = originalFetch;
     }
-  });
-
-  test('renders the payout workbench on the payout route', () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={['/payout']}>
-        <App />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('Payment Test Workbench');
-    expect(html).toContain('Payout');
-    expect(html).toContain('Payout');
-  });
-
-  test('renders the subscription workbench on the subscription route', () => {
-    const html = renderToString(
-      <MemoryRouter initialEntries={['/subscription']}>
-        <App />
-      </MemoryRouter>,
-    );
-
-    expect(html).toContain('Payment Test Workbench');
-    expect(html).toContain('Subscription');
-    expect(html).toContain('Subscription');
   });
 
   test('shows the back-to-top button after the top sentinel leaves the viewport', () => {

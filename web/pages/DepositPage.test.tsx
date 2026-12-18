@@ -742,7 +742,7 @@ describe('DepositPage', () => {
     expect(productDefaultsCall).toBeDefined();
   });
 
-  test('new draft clears the merchant reference instead of restoring a backend value', async () => {
+  test('reload defaults clears the merchant reference instead of restoring a backend value', async () => {
     setRouteHandlers({
       'GET /api/deposit/defaults': async () => jsonResponse(createDefaultsResponse(primaryChannel)),
       [`GET /api/deposit/defaults?channel=${primaryChannel}`]: async () =>
@@ -771,7 +771,7 @@ describe('DepositPage', () => {
     });
 
     await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'New draft' }));
+      fireEvent.click(view.getByRole('button', { name: 'Reload defaults' }));
     });
 
     await waitFor(() => {
@@ -941,7 +941,7 @@ describe('DepositPage', () => {
     expectRequestBuilderFieldText(secondView, 'Merchant reference', '—');
   });
 
-  test('new draft resets the current merchant reference without affecting the local api key draft', async () => {
+  test('reload defaults resets the current merchant reference without affecting the local api key draft', async () => {
     setRouteHandlers({
       'GET /api/deposit/defaults': async () => jsonResponse(createDefaultsResponse(primaryChannel)),
       'POST /api/deposit/merchant-ref': async () => jsonResponse(createMerchantRefResponse('GENERATED-SAVE')),
@@ -971,7 +971,7 @@ describe('DepositPage', () => {
     });
 
     await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: 'New draft' }));
+      fireEvent.click(view.getByRole('button', { name: 'Reload defaults' }));
     });
 
     await waitFor(() => {
