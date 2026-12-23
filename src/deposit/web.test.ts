@@ -59,6 +59,7 @@ describe('deposit web helpers', () => {
     expect(result.channels.international_credit_cards.commonValues.productNo).toBe(
       'DEP-FUTUREPAY_COLLECT-COLLECT-USD',
     );
+    expect(result.channels['ALIPAYHK-USD'].commonValues.productNo).toBe('DEP-GENERAL-ALIPAYHK-USD');
     expect(result.channels.international_credit_cards.values).toMatchObject({
       payment_order: {
         collect: {
@@ -269,12 +270,12 @@ describe('deposit web helpers', () => {
     expect(result.channels['ALIPAY-CNY'].values).toMatchObject({
       payment_order: { collect: { country_code: 'CN', product_name: 'aliPay for CNY' } },
     });
-    expect(result.channels.my_fpx_usd.commonValues).toEqual({
+    expect(result.channels.fpx_myr_usd.commonValues).toEqual({
       productNo: 'DEP-FUTUREPAY_COLLECT-FPX-USD',
       amount: '10.00',
       currencyCode: 'USD',
     });
-    expect(result.channels.my_fpx_usd.values).toEqual({
+    expect(result.channels.fpx_myr_usd.values).toEqual({
       payment_order: {
         collect: {
           shopper_email: 'customer@example.com',
@@ -283,12 +284,12 @@ describe('deposit web helpers', () => {
         },
       },
     });
-    expect(result.channels.mx_spei_usd.commonValues).toEqual({
+    expect(result.channels.spei_mx_usd.commonValues).toEqual({
       productNo: 'DEP-FUTUREPAY_COLLECT-SPEI-USD',
       amount: '10.00',
       currencyCode: 'USD',
     });
-    expect(result.channels.mx_spei_usd.values).toEqual({
+    expect(result.channels.spei_mx_usd.values).toEqual({
       payment_order: {
         collect: {
           shopper_email: 'spei-test@example.com',
@@ -323,12 +324,12 @@ describe('deposit web helpers', () => {
         },
       },
     });
-    expect(result.channels.th_kplus_usd.commonValues).toEqual({
+    expect(result.channels.kplus_th_usd.commonValues).toEqual({
       productNo: 'DEP-SINGLEPAYMENT-KPLUS-USD',
       amount: '45.00',
       currencyCode: 'USD',
     });
-    expect(result.channels.th_kplus_usd.values).toMatchObject({
+    expect(result.channels.kplus_th_usd.values).toMatchObject({
       payment_order: {
         country_code: 'TH',
         product_detail: 'KPlus order for %s',
@@ -359,12 +360,12 @@ describe('deposit web helpers', () => {
         },
       },
     });
-    expect(result.channels.my_boost_usd.commonValues).toEqual({
+    expect(result.channels.boost_myr_usd.commonValues).toEqual({
       productNo: 'DEP-SINGLEPAYMENT-BOOST-USD',
       amount: '45.00',
       currencyCode: 'USD',
     });
-    expect(result.channels.my_boost_usd.values).toEqual({
+    expect(result.channels.boost_myr_usd.values).toEqual({
       payment_order: {
         country_code: 'MY',
         product_detail: 'Boost USD test order for %s',
@@ -544,7 +545,7 @@ describe('deposit web helpers', () => {
 
   test('builds the Boost USD request with the provider-specific payload key', () => {
     const defaults = toDepositDefaultsResponse(
-      'my_boost_usd',
+      'boost_myr_usd',
       env,
       createSeedDepositPresets(env, makeId),
     );
@@ -686,7 +687,7 @@ describe('deposit web helpers', () => {
 
   test('builds the Mexico SPEI USD request with the shared deposit defaults', () => {
     const defaults = toDepositDefaultsResponse(
-      'mx_spei_usd',
+      'spei_mx_usd',
       env,
       createSeedDepositPresets(env, makeId),
     );
@@ -710,7 +711,7 @@ describe('deposit web helpers', () => {
 
   test('builds the Thailand KPlus USD request with the provider-specific payload key', () => {
     const defaults = toDepositDefaultsResponse(
-      'th_kplus_usd',
+      'kplus_th_usd',
       env,
       createSeedDepositPresets(env, makeId),
     );

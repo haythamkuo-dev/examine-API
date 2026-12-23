@@ -124,11 +124,11 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'nequi', 'Nequi'),
     },
     {
-      channels: ['mx_spei_usd'],
+      channels: ['spei_mx_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'spei', 'SPEI'),
     },
     {
-      channels: ['my_tng_usd2', 'my_tng', 'my_tng_usd'],
+      channels: ['tng_collect_usd', 'my_tng', 'tng_single_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'tng', 'TNG'),
     },
     {
@@ -153,7 +153,7 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'pix', 'Pix'),
     },
     {
-      channels: ['my_fpx_usd'],
+      channels: ['fpx_myr_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'fpx', 'FPX'),
     },
     {
@@ -177,7 +177,7 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'gcash', 'Gcash'),
     },
     {
-      channels: ['th_rabbit_linepay_usd2', 'th_rabbit_linepay', 'th_rabbit_linepay_usd'],
+      channels: ['rabbit_collect_usd', 'th_rabbit_linepay', 'rabbit_single_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'rabbit_line_pay', 'Rabbit LINE Pay'),
     },
     {
@@ -189,11 +189,11 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'cash', 'Cash'),
     },
     {
-      channels: ['th_kplus_usd'],
+      channels: ['kplus_th_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'kplus', 'KPlus'),
     },
     {
-      channels: ['my_boost_usd'],
+      channels: ['boost_myr_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'boost', 'Boost'),
     },
     {
@@ -201,7 +201,7 @@ const approvedMappingsByOperation = {
       relation: approvedRelation('futurepay', 'Futurepay', 'pse', 'PSE'),
     },
     {
-      channels: ['id_dana_usd'],
+      channels: ['dana_idr_usd'],
       relation: approvedRelation('futurepay', 'Futurepay', 'dana', 'DANA'),
     },
     {

@@ -12,6 +12,7 @@
 ├── AGENTS.md
 ├── CLAUDE.md
 ├── README.md
+├── USER_GUIDE.md
 ├── bun.lock
 ├── bunfig.toml
 ├── components.json
@@ -32,7 +33,9 @@
 │   │   │   ├── WECHAT-6016-USD.json
 │   │   │   ├── WECHAT-6016.json
 │   │   │   ├── WECHAT-6038.json
+│   │   │   ├── affirm_usd.json
 │   │   │   ├── bdt_worldpay.json
+│   │   │   ├── boost_myr_usd.json
 │   │   │   ├── cashapp_usd.json
 │   │   │   ├── cmoney-intercard.json
 │   │   │   ├── co_bank_transfer.json
@@ -42,6 +45,7 @@
 │   │   │   ├── co_nequi_usd2.json
 │   │   │   ├── co_pse.json
 │   │   │   ├── co_pse_usd.json
+│   │   │   ├── dana_idr_usd.json
 │   │   │   ├── duitnowqr_usd.json
 │   │   │   ├── ez-intercard-hkd.json
 │   │   │   ├── ez-intercard-jpy.json
@@ -59,11 +63,14 @@
 │   │   │   ├── ezpay-wxqr-cny.json
 │   │   │   ├── ezpay-wxqr-hkd.json
 │   │   │   ├── ezpay-wxqr-usd.json
+│   │   │   ├── fpx_myr_usd.json
 │   │   │   ├── gcash_usd.json
 │   │   │   ├── googlepay_usd.json
-│   │   │   ├── id_dana_usd.json
 │   │   │   ├── inr_upi.json
 │   │   │   ├── international_credit_cards.json
+│   │   │   ├── keypay-intercard-hkd.json
+│   │   │   ├── keypay-intercard-usd.json
+│   │   │   ├── kplus_th_usd.json
 │   │   │   ├── linepay.json
 │   │   │   ├── linepay_invoice.json
 │   │   │   ├── loki-applepay-hk-usd.json
@@ -91,20 +98,17 @@
 │   │   │   ├── loki-intercard-th-usd.json
 │   │   │   ├── loki-intercard-usd.json
 │   │   │   ├── loki-intercard-vn-usd.json
-│   │   │   ├── mx_spei_usd.json
-│   │   │   ├── my_boost_usd.json
-│   │   │   ├── my_fpx_usd.json
 │   │   │   ├── my_tng.json
-│   │   │   ├── my_tng_usd.json
-│   │   │   ├── my_tng_usd2.json
 │   │   │   ├── pix_brl.json
+│   │   │   ├── rabbit_collect_usd.json
+│   │   │   ├── rabbit_single_usd.json
 │   │   │   ├── skrill_usd.json
 │   │   │   ├── southafrica_cards.json
-│   │   │   ├── th_kplus_usd.json
+│   │   │   ├── spei_mx_usd.json
 │   │   │   ├── th_rabbit_linepay.json
-│   │   │   ├── th_rabbit_linepay_usd.json
-│   │   │   ├── th_rabbit_linepay_usd2.json
-│   │   │   └── th_tmn_usd.json
+│   │   │   ├── th_tmn_usd.json
+│   │   │   ├── tng_collect_usd.json
+│   │   │   └── tng_single_usd.json
 │   │   └── common.json
 │   ├── payout
 │   │   ├── channels
@@ -126,11 +130,13 @@
 │   ├── ai_reference.md
 │   ├── issue
 │   │   ├── postgres-preset-missing-row-fallback.md
+│   │   ├── preset-import-ambiguous-commit-outcome.md
 │   │   └── server-typecheck-errors.md
 │   ├── review
 │   │   ├── 2026-11-17-loki-product-family-variants-parity.md
 │   │   ├── pending-dev-review.md
-│   │   └── pending-master-review.md
+│   │   ├── pending-master-review.md
+│   │   └── pending-preset-database-migration-phase4-review.md
 │   ├── todos
 │   │   ├── 2026-10-22-preset-database-migration.md
 │   │   ├── 2026-11-13-backend-data-flow-decoupling.md
@@ -139,9 +145,11 @@
 │   └── writing
 │       └── query_merchant_turnover.sh
 ├── index.html
+├── oracles-feedback.md
 ├── package.json
 ├── scripts
-│   └── database.ts
+│   ├── database.ts
+│   └── preset-import.ts
 ├── src
 │   ├── core
 │   │   ├── codeFormatValidation.ts
@@ -161,6 +169,8 @@
 │   │   ├── postgresPresetStorage.ts
 │   │   ├── presetAudit.test.ts
 │   │   ├── presetAudit.ts
+│   │   ├── presetImport.test.ts
+│   │   ├── presetImport.ts
 │   │   ├── presetStorage.test.ts
 │   │   ├── presetStorage.ts
 │   │   ├── presetValidation.ts
@@ -220,22 +230,30 @@
 │   ├── formValidation.test.ts
 │   ├── happydom.ts
 │   ├── integration-setup.ts
+│   ├── oracles
+│   │   ├── environment-defaults.oracle.test.ts
+│   │   ├── formValidation.oracle.test.ts
+│   │   └── setup.ts
 │   ├── server-setup.ts
 │   ├── setup.ts
 │   └── web-setup.ts
 ├── tsconfig.json
+├── tsconfig.oracles.json
 ├── tsconfig.server.json
 ├── tsconfig.server.tsbuildinfo
 ├── tsconfig.web.json
 ├── tsconfig.web.tsbuildinfo
 ├── vite.config.ts
+├── vitest.config.ts
 └── web
     ├── App.test.tsx
     ├── App.tsx
     ├── components
     │   ├── Aurora.tsx
     │   ├── LatticeLoader.css
-    │   └── LatticeLoader.tsx
+    │   ├── LatticeLoader.tsx
+    │   ├── VariableProximity.css
+    │   └── VariableProximity.tsx
     ├── hooks
     │   ├── useDepositOperator.test.ts
     │   ├── useDepositOperator.ts
@@ -253,6 +271,7 @@
     │   ├── PayoutPage.test.tsx
     │   ├── PayoutPage.tsx
     │   ├── ScrollToTopButton.tsx
+    │   ├── ServiceUnavailablePage.tsx
     │   ├── SubscriptionPage.test.tsx
     │   ├── SubscriptionPage.tsx
     │   ├── helper
@@ -278,4 +297,4 @@
     │       └── modal.tsx
     └── styles.css
 
-32 directories, 247 files
+33 directories, 265 files

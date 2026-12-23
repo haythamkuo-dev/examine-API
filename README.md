@@ -2,6 +2,8 @@
 
 Internal payment API and web operator for deposit, subscription, and payout flows.
 
+第一次使用工作台，請先閱讀[付款測試操作筆記](USER_GUIDE.md)，從選產品、預覽與送出請求，逐步練習判讀回傳結果與產品使用情境。目前網頁開放 Deposit，Payout 與 Subscription 暫停使用。
+
 ## Install
 
 1. 如果本地環境沒有 [Bun](https://bun.com/docs)，應先下載該 runtime

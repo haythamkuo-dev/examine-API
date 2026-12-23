@@ -321,7 +321,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  th_rabbit_linepay_usd: {
+  rabbit_single_usd: {
     product_no: 'DEP-SINGLEPAYMENT-RABBITLINEPAY-USD',
     amount: { amount: '100.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -340,7 +340,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  th_rabbit_linepay_usd2: {
+  rabbit_collect_usd: {
     product_no: 'DEP-FUTUREPAY_COLLECT-RABBITLINEPAY-USD',
     amount: { amount: '100.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -359,7 +359,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  th_kplus_usd: {
+  kplus_th_usd: {
     product_no: 'DEP-SINGLEPAYMENT-KPLUS-USD',
     amount: { amount: '45.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -416,7 +416,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  my_tng_usd: {
+  tng_single_usd: {
     product_no: 'DEP-SINGLEPAYMENT-TNG-USD',
     amount: { amount: '45.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -435,7 +435,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  my_boost_usd: {
+  boost_myr_usd: {
     product_no: 'DEP-SINGLEPAYMENT-BOOST-USD',
     amount: { amount: '45.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -454,7 +454,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  my_tng_usd2: {
+  tng_collect_usd: {
     product_no: 'DEP-FUTUREPAY_COLLECT-TNG-USD',
     amount: { amount: '45.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -473,7 +473,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  my_fpx_usd: {
+  fpx_myr_usd: {
     product_no: 'DEP-FUTUREPAY_COLLECT-FPX-USD',
     amount: { amount: '10.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -485,7 +485,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  mx_spei_usd: {
+  spei_mx_usd: {
     product_no: 'DEP-FUTUREPAY_COLLECT-SPEI-USD',
     amount: { amount: '10.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -554,7 +554,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
       },
     },
   },
-  id_dana_usd: {
+  dana_idr_usd: {
     product_no: 'DEP-SINGLEPAYMENT-DANA-USD',
     amount: { amount: '10.00', currency_code: 'USD' },
     return_url: env.callbackUrlDeposit,
@@ -604,7 +604,7 @@ const createDepositTemplates = (env: CliEnv): Record<DepositChannel, DepositTemp
   'ALIPAY-CNY': { product_no: 'DEP-FUTUREPAY_COLLECT-ALIPAYCN-CNY', amount: { amount: '188.00', currency_code: 'CNY' }, return_url: env.callbackUrlDeposit },
   'ALIPAY-HKD': { product_no: 'DEP-FUTUREPAY_COLLECT-ALIPAYHK-HKD', amount: { amount: '188.00', currency_code: 'HKD' }, return_url: env.callbackUrlDeposit },
   'ALIPAYCN-USD': { product_no: 'DEP-FUTUREPAY_COLLECT-ALIPAYCN-USD', amount: { amount: '10.00', currency_code: 'USD' }, return_url: env.callbackUrlDeposit },
-  'ALIPAYHK-USD': { product_no: 'DEP-FUTUREPAY_COLLECT-ALIPAYHK-USD', amount: { amount: '10.00', currency_code: 'USD' }, return_url: env.callbackUrlDeposit },
+  'ALIPAYHK-USD': { product_no: 'DEP-GENERAL-ALIPAYHK-USD', amount: { amount: '10.00', currency_code: 'USD' }, return_url: env.callbackUrlDeposit },
   'ALIPAY-8000': { product_no: 'DEP-HONGYUNPAY-ALIPAY8000-CNY', amount: { amount: '100.00', currency_code: 'CNY' }, return_url: env.callbackUrlDeposit },
   'ALIPAY-6014': { product_no: 'DEP-HONGYUNPAY-ALIPAY6014-CNY', amount: { amount: '120.00', currency_code: 'CNY' }, return_url: env.callbackUrlDeposit },
   'ALIPAY-6014-USD': { product_no: 'DEP-HONGYUNPAY-ALIPAY6014-USD', amount: { amount: '120.00', currency_code: 'USD' }, return_url: env.callbackUrlDeposit },

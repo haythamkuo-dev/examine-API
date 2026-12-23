@@ -5,7 +5,7 @@ import type { DepositFormValues } from '../../src/deposit/web';
 import { stripTransientMerchantReference } from './useDepositOperator';
 
 const danaDefaults: DepositFormValues = {
-  channel: 'id_dana_usd',
+  channel: 'dana_idr_usd',
   commonValues: {
     productNo: 'DEP-SINGLEPAYMENT-DANA-USD',
     merchantRef: 'Click button to acquire a merchant ref',

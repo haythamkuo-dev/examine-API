@@ -76,7 +76,7 @@ const createPixBody = (): DepositApiRequestBody => ({
 });
 
 const createDanaBody = (): DepositApiRequestBody => ({
-  channel: 'id_dana_usd',
+  channel: 'dana_idr_usd',
   commonValues: {
     productNo: 'DEP-SINGLEPAYMENT-DANA-USD',
     merchantRef: 'TEST-DANA-USD-20261001-0001',
@@ -123,7 +123,7 @@ const createDuitnowBody = (): DepositApiRequestBody => ({
 });
 
 const createFpxBody = (): DepositApiRequestBody => ({
-  channel: 'my_fpx_usd',
+  channel: 'fpx_myr_usd',
   commonValues: {
     productNo: 'DEP-FUTUREPAY_COLLECT-FPX-USD',
     merchantRef: 'TEST-FPX-USD-20261012-001',
@@ -143,7 +143,7 @@ const createFpxBody = (): DepositApiRequestBody => ({
 });
 
 const createSpeiBody = (): DepositApiRequestBody => ({
-  channel: 'mx_spei_usd',
+  channel: 'spei_mx_usd',
   commonValues: {
     productNo: 'DEP-FUTUREPAY_COLLECT-SPEI-USD',
     merchantRef: 'M-ORDER-MX-SPEI-USD-000001',
@@ -162,7 +162,7 @@ const createSpeiBody = (): DepositApiRequestBody => ({
 });
 
 const createKplusBody = (): DepositApiRequestBody => ({
-  channel: 'th_kplus_usd',
+  channel: 'kplus_th_usd',
   commonValues: {
     productNo: 'DEP-SINGLEPAYMENT-KPLUS-USD',
     merchantRef: 'M-ORDER-TH-KPLUS-USD-000001',
@@ -330,7 +330,7 @@ describe('deposit API routes', () => {
   });
 
   test('GET /api/deposit/defaults returns the DANA USD defaults and schema', async () => {
-    const response = await context.requestApi('/api/deposit/defaults?channel=id_dana_usd');
+    const response = await context.requestApi('/api/deposit/defaults?channel=dana_idr_usd');
 
     expect(response.status).toBe(200);
 
@@ -341,7 +341,7 @@ describe('deposit API routes', () => {
     const paymentOrder = channelValues.payment_order as Record<string, unknown>;
     const danaValues = paymentOrder.singlepayment_dana as Record<string, unknown>;
 
-    expect(body.channel).toBe('id_dana_usd');
+    expect(body.channel).toBe('dana_idr_usd');
     expect(commonValues).toMatchObject({
       productNo: 'DEP-SINGLEPAYMENT-DANA-USD',
       amount: '10.00',
@@ -390,7 +390,7 @@ describe('deposit API routes', () => {
   });
 
   test('GET /api/deposit/defaults returns the Malaysia FPX USD defaults and schema', async () => {
-    const response = await context.requestApi('/api/deposit/defaults?channel=my_fpx_usd');
+    const response = await context.requestApi('/api/deposit/defaults?channel=fpx_myr_usd');
 
     expect(response.status).toBe(200);
 
@@ -403,7 +403,7 @@ describe('deposit API routes', () => {
     const collectSchema = (paymentOrderSchema.fields as Record<string, unknown>).collect as Record<string, unknown>;
     const collectFields = collectSchema.fields as Record<string, unknown>;
 
-    expect(body.channel).toBe('my_fpx_usd');
+    expect(body.channel).toBe('fpx_myr_usd');
     expect(commonValues).toMatchObject({
       productNo: 'DEP-FUTUREPAY_COLLECT-FPX-USD',
       amount: '10.00',
@@ -640,7 +640,7 @@ describe('deposit API routes', () => {
   });
 
   test('GET /api/deposit/defaults returns the Mexico SPEI USD defaults with only shopper email required', async () => {
-    const response = await context.requestApi('/api/deposit/defaults?channel=mx_spei_usd');
+    const response = await context.requestApi('/api/deposit/defaults?channel=spei_mx_usd');
 
     expect(response.status).toBe(200);
 
@@ -655,7 +655,7 @@ describe('deposit API routes', () => {
     const shopperEmailSchema = collectFields.shopper_email as Record<string, unknown>;
     const countryCodeSchema = collectFields.country_code as Record<string, unknown>;
 
-    expect(body.channel).toBe('mx_spei_usd');
+    expect(body.channel).toBe('spei_mx_usd');
     expect(commonValues).toMatchObject({
       productNo: 'DEP-FUTUREPAY_COLLECT-SPEI-USD',
       amount: '10.00',
@@ -674,7 +674,7 @@ describe('deposit API routes', () => {
   });
 
   test('GET /api/deposit/defaults returns the Thailand KPlus USD defaults', async () => {
-    const response = await context.requestApi('/api/deposit/defaults?channel=th_kplus_usd');
+    const response = await context.requestApi('/api/deposit/defaults?channel=kplus_th_usd');
 
     expect(response.status).toBe(200);
 
@@ -685,7 +685,7 @@ describe('deposit API routes', () => {
     const paymentOrder = channelValues.payment_order as Record<string, unknown>;
     const kplusValues = paymentOrder.singlepayment_kplus as Record<string, unknown>;
 
-    expect(body.channel).toBe('th_kplus_usd');
+    expect(body.channel).toBe('kplus_th_usd');
     expect(commonValues).toMatchObject({
       productNo: 'DEP-SINGLEPAYMENT-KPLUS-USD',
       amount: '45.00',
@@ -740,7 +740,7 @@ describe('deposit API routes', () => {
   });
 
   test('GET /api/deposit/defaults returns the Malaysia Boost USD defaults and schema', async () => {
-    const response = await context.requestApi('/api/deposit/defaults?channel=my_boost_usd');
+    const response = await context.requestApi('/api/deposit/defaults?channel=boost_myr_usd');
 
     expect(response.status).toBe(200);
 
@@ -751,7 +751,7 @@ describe('deposit API routes', () => {
     const paymentOrder = channelValues.payment_order as Record<string, unknown>;
     const boostValues = paymentOrder.singlepayment_boost as Record<string, unknown>;
 
-    expect(body.channel).toBe('my_boost_usd');
+    expect(body.channel).toBe('boost_myr_usd');
     expect(commonValues).toMatchObject({
       productNo: 'DEP-SINGLEPAYMENT-BOOST-USD',
       amount: '45.00',

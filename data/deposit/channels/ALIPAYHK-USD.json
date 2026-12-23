@@ -1,5 +1,5 @@
 {
-  "commonValues": { "productNo": "DEP-FUTUREPAY_COLLECT-ALIPAYHK-USD", "amount": "10.00", "currencyCode": "USD" },
+  "commonValues": { "productNo": "DEP-GENERAL-ALIPAYHK-USD", "amount": "10.00", "currencyCode": "USD" },
   "schema": {},
   "values": {}
 }

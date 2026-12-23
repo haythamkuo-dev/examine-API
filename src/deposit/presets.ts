@@ -1219,7 +1219,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  th_rabbit_linepay_usd: {
+  rabbit_single_usd: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-RABBITLINEPAY-USD',
       amount: '100.00',
@@ -1243,7 +1243,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  th_rabbit_linepay_usd2: {
+  rabbit_collect_usd: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-RABBITLINEPAY-USD',
       amount: '100.00',
@@ -1267,7 +1267,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  th_kplus_usd: {
+  kplus_th_usd: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-KPLUS-USD',
       amount: '45.00',
@@ -1339,7 +1339,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  my_tng_usd: {
+  tng_single_usd: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-TNG-USD',
       amount: '45.00',
@@ -1363,7 +1363,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  my_boost_usd: {
+  boost_myr_usd: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-BOOST-USD',
       amount: '45.00',
@@ -1387,7 +1387,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  my_tng_usd2: {
+  tng_collect_usd: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-TNG-USD',
       amount: '45.00',
@@ -1411,7 +1411,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  my_fpx_usd: {
+  fpx_myr_usd: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-FPX-USD',
       amount: '10.00',
@@ -1428,7 +1428,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  mx_spei_usd: {
+  spei_mx_usd: {
     commonValues: {
       productNo: 'DEP-FUTUREPAY_COLLECT-SPEI-USD',
       amount: '10.00',
@@ -1518,7 +1518,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
       },
     },
   },
-  id_dana_usd: {
+  dana_idr_usd: {
     commonValues: {
       productNo: 'DEP-SINGLEPAYMENT-DANA-USD',
       amount: '10.00',
@@ -1608,7 +1608,7 @@ const getSeedChannelConfigs = (env: CliEnv): Record<DepositChannel, DepositChann
     values: {},
   },
   'ALIPAYHK-USD': {
-    commonValues: { productNo: 'DEP-FUTUREPAY_COLLECT-ALIPAYHK-USD', amount: '10.00', currencyCode: 'USD' },
+    commonValues: { productNo: 'DEP-GENERAL-ALIPAYHK-USD', amount: '10.00', currencyCode: 'USD' },
     schema: {},
     values: {},
   },
