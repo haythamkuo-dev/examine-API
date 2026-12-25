@@ -310,6 +310,8 @@ describe('DepositPage', () => {
     expect(getDepositChannelLabel('loki-intercard-ph-usd')).toBe('loki-PH');
     expect(getDepositChannelLabel('loki-intercard-id-usd')).toBe('loki-ID');
     expect(getDepositChannelLabel('loki-intercard-hk-usd')).toBe('loki-HK');
+    expect(getDepositChannelLabel('rabbit_single_usd')).toBe('rabbitLinepay-single');
+    expect(getDepositChannelLabel('rabbit_collect_usd')).toBe('rabbitLinepay-collect');
     expect(getDepositChannelLabel('kplus_th_usd')).toBe('泰國-kplus-USD');
     expect(getDepositChannelLabel('th_tmn_usd')).toBe('泰國-TMN-USD');
     expect(getDepositChannelLabel('fpx_myr_usd')).toBe('馬來西亞-FPX');
